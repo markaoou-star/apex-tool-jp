@@ -6,13 +6,15 @@ import TrackerPage from "./pages/TrackerPage";
 import R5Page from "./pages/R5Page";
 import AlgsPage from "./pages/AlgsPage";
 import SourcesPage from "./pages/SourcesPage";
+import SoundPage from "./pages/SoundPage";
 
-type TabId = "launch" | "color" | "settings" | "sources" | "tracker" | "r5" | "algs";
+type TabId = "launch" | "color" | "settings" | "sound" | "sources" | "tracker" | "r5" | "algs";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "launch", label: "起動オプション" },
   { id: "color", label: "色調" },
   { id: "settings", label: "設定（videoconfig）" },
+  { id: "sound", label: "サウンド" },
   { id: "sources", label: "根拠・出典" },
   { id: "tracker", label: "戦績" },
   { id: "r5", label: "R5" },
@@ -45,7 +47,7 @@ export default function App() {
           ))}
         </nav>
         <p className="sidebar-note">
-          v0.5.0: 起動オプション（カタログ＋ビルダー付き）＋色調（スクショプレビュー付き）＋videoconfig編集が実働。推奨値の根拠は「根拠・出典」タブにまとめています。他の機能は順次追加予定です。
+          v0.6.0: 起動オプション＋色調＋videoconfig編集＋サウンド（音量調整）が実働。推奨値の根拠は「根拠・出典」タブにまとめています。他の機能は順次追加予定です。
           書き込みはすべてバックアップ付き。本家 Apex フォルダへの書き込みは行いません。
         </p>
       </aside>
@@ -53,6 +55,7 @@ export default function App() {
         {tab === "launch" && <LaunchOptionsPage />}
         {tab === "color" && <ColorPage />}
         {tab === "settings" && <SettingsPage />}
+        {tab === "sound" && <SoundPage />}
         {tab === "sources" && <SourcesPage />}
         {tab === "tracker" && <TrackerPage />}
         {tab === "r5" && <R5Page />}

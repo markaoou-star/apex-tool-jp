@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod audio;
 mod color;
 mod r5;
 mod steam;
@@ -24,10 +26,14 @@ pub fn run() {
             steam::steam_save_preset,
             steam::steam_delete_preset,
             steam::steam_apply_preset,
-            // 色調（デジタルバイブランス / Gamma）— モジュール＋画面枠まで（実適用は NVAPI 接続後）
+            // 色調（デジタルバイブランス / Gamma）
             color::color_get_state,
             color::color_apply,
             color::color_restore_original,
+            // サウンド（Core Audio: マスターボリューム / Apex アプリ別音量、Windows のみ）
+            audio::audio_get_state,
+            audio::audio_set_master_volume,
+            audio::audio_set_apex_volume,
             // 戦績トラッカー — 今後追加予定
             tracker::tracker_db_path,
             tracker::tracker_fetch_snapshot,
