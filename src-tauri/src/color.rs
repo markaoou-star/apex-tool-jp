@@ -295,18 +295,33 @@ fn estimate_gamma(ramp: &[u16]) -> f32 {
     }
 }
 
+// Win32 ガンマランプ API（user32 / gdi32 を直接宣言する。
+// windows クレート 0.58 では当該関数が Gdi モジュールに含まれないため FFI で持つ）
+#[cfg(windows)]
+#[link(name = "user32")]
+extern "system" {
+    fn GetDC(hwnd: *mut c_void) -> *mut c_void;
+    fn ReleaseDC(hwnd: *mut c_void, hdc: *mut c_void) -> i32;
+}
+
+#[cfg(windows)]
+#[link(name = "gdi32")]
+extern "system" {
+    fn GetDeviceGammaRamp(hdc: *mut c_void, ramp: *mut c_void) -> i32;
+    fn SetDeviceGammaRamp(hdc: *mut c_void, ramp: *const c_void) -> i32;
+}
+
 #[cfg(windows)]
 fn gamma_ramp_read() -> Result<Vec<u16>, String> {
-    use windows::Win32::Graphics::Gdi::{GetDC, GetDeviceGammaRamp, ReleaseDC};
     unsafe {
-        let hdc = GetDC(None);
-        if hdc.is_invalid() {
+        let hdc = GetDC(std::ptr::null_mut());
+        if hdc.is_null() {
             return Err("ディスプレイの DC が取得できませんでした".to_string());
         }
         let mut ramp = vec![0u16; 768];
         let ok = GetDeviceGammaRamp(hdc, ramp.as_mut_ptr() as *mut c_void);
-        ReleaseDC(None, hdc);
-        if !ok.as_bool() {
+        ReleaseDC(std::ptr::null_mut(), hdc);
+        if ok == 0 {
             return Err("ガンマランプの取得に失敗しました".to_string());
         }
         Ok(ramp)
@@ -320,18 +335,17 @@ fn gamma_ramp_read() -> Result<Vec<u16>, String> {
 
 #[cfg(windows)]
 fn gamma_ramp_write(ramp: &[u16]) -> Result<(), String> {
-    use windows::Win32::Graphics::Gdi::{GetDC, ReleaseDC, SetDeviceGammaRamp};
     if ramp.len() != 768 {
         return Err("ガンマランプの形式が不正です".to_string());
     }
     unsafe {
-        let hdc = GetDC(None);
-        if hdc.is_invalid() {
+        let hdc = GetDC(std::ptr::null_mut());
+        if hdc.is_null() {
             return Err("ディスプレイの DC が取得できませんでした".to_string());
         }
         let ok = SetDeviceGammaRamp(hdc, ramp.as_ptr() as *const c_void);
-        ReleaseDC(None, hdc);
-        if !ok.as_bool() {
+        ReleaseDC(std::ptr::null_mut(), hdc);
+        if ok == 0 {
             return Err("ガンマランプの設定に失敗しました".to_string());
         }
         Ok(())

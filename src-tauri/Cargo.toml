@@ -22,8 +22,5 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 chrono = "0.4"
 dirs = "5"
 # 色調: nvapi64.dll の動的ロード用
+# （ガンマランプ操作は user32/gdi32 の FFI 直宣言で実装し、windows クレートには依存しない）
 libloading = "0.8"
-
-[target.'cfg(windows)'.dependencies]
-# 色調: ガンマランプ操作（GetDeviceGammaRamp / SetDeviceGammaRamp）
-windows = { version = "0.58", features = ["Win32_Foundation", "Win32_Graphics_Gdi"] }
