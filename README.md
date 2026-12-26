@@ -1,0 +1,109 @@
+# ApexToolJP
+
+Apex Legends 向けの日本語デスクトップツール（Tauri 2 + React + TypeScript）。
+中国製ツール「ApexStudio」（XiaoShuiGuaiLab）の日本語版相当を自作するプロジェクトです。
+
+- アプリ名: ApexToolJP / 識別子: `jp.muse.apextool`
+- 対象 OS: Windows 10 / 11
+- **v0.1.0 は「起動オプション機能」のみが実働**し、他の機能は順次アップデートで追加していきます。
+
+## 機能一覧
+
+| 機能 | 状態 |
+| --- | --- |
+| 起動オプション（Steam localconfig.vdf の読み書き・プリセット・バックアップ復元） | **搭載（v0.1.0・実働）** |
+| 色調（デジタルバイブランス / Gamma） | 搭載（任意で使用。モジュールと画面の枠まで実装、NVAPI 実接続は今後） |
+| 設定（videoconfig.txt 編集・読み取り専用管理） | 今後追加予定（モジュール骨格あり） |
+| 戦績トラッカー（ALS API + SQLite） | 今後追加予定（モジュール骨格あり） |
+| R5（R5Reloaded 用 cfg 書き込み、本家フォルダへの書き込みガード付き） | 今後追加予定（モジュール骨格あり） |
+| ALGS データ | 今後追加予定 |
+
+### 起動オプション（v0.1.0）
+
+- Steam の `userdata\<アカウントID>\config\localconfig.vdf` を自動検出し、Apex（AppID 1172470）の `LaunchOptions` を読み書きします。
+- 書き込み前には必ず、同じフォルダへ `localconfig.vdf.bak-YYYYMMDD-HHMMSS` のバックアップを作成します。画面からバックアップの一覧と復元（復元前の状態も自動バックアップ）ができます。
+- プリセットは `%APPDATA%\ApexToolJP\launch_presets.json` に保存され、初回起動時に次の2件が入ります。
+  - 「現行設定」: `+cl_ragdoll_collide 0 -nojoy r_shadowrendertotexture 0 -preload +cl_fovScale 1.70 +fps_max 180`
+  - 「現行＋視認性系」: 現行設定に視認性系10項目（`-novid`、`+viewmodelShake 0`、`+hud_setting_adsDof 0`、`+dof_enable 0`、`+mat_screen_blur_enabled 0`、`+mat_motion_blur_percent_of_screen_max 0`、`+mat_vignette_enable 0`、`+noise_filter_scale 0`、`+cl_muzzleflash_dlight_st 0`、`+cl_new_impact_effects 0`）を足した結合版
+- 注意: Steam が起動中だと、Steam 終了時に localconfig.vdf が上書きされて変更が戻る場合があります。適用は Steam を終了した状態で行うのが確実です。
+
+### 色調（デジタルバイブランス / Gamma）
+
+- 使うかどうかは任意です。スライダーを動かすと即時適用（`color_apply` コマンド）される設計で、初回適用時に元の値を `%APPDATA%\ApexToolJP\color.json` に保存し、「元に戻す」操作とアプリ終了時に自動復元します。
+- 実デバイスへの適用は NVAPI 経由を想定しています（デジタルバイブランス = NVAPI の DVC、Gamma = ガンマランプ / NVAPI）。現時点では `src-tauri/src/color.rs` の `nvapi_apply` / `nvapi_get_current` がスタブで、値の保存・復元の流れのみ動作します。
+
+#### 設計メモ: Apex を起動したまま調整するための小型パネル
+
+Apex の実画面を見ながら色合わせできるよう、色調画面には次の「小型調整パネルモード」を追加する設計にします（未実装・設計のみ）。
+
+- **別ウィンドウ方式**: Tauri の2つ目の WebviewWindow（ラベル `color-panel`）として実装する。本体ウィンドウとは独立に開閉でき、`alwaysOnTop: true`、`decorations: false`（枠なし）、サイズは幅 320 × 高さ 180 程度の固定小型、`resizable: false`、`skipTaskbar: true` とする。
+- **中身**: バイブランスと Gamma の2スライダー＋数値表示＋「元に戻す」ボタンだけに絞る。状態は本体と同じ `color_apply` / `color_restore_original` コマンドを共有し、両ウィンドウで値がずれないよう適用結果（`ColorState`）をイベントで同期する。
+- **表示位置**: 前回位置を保存して再表示時に復元する。マルチモニターでは Apex を表示しているモニター側に出す。
+- **制約**: Apex が「排他的フルスクリーン」の場合、最前面ウィンドウでもゲーム画面の下に隠れることがある。その場合は Apex 側を「ボーダーレスウィンドウ / ウィンドウ化フルスクリーン」にすると重ねて表示できる（README と画面内の両方で案内する）。
+- **代替案**: 別ウィンドウを作らず、本体をコンパクト表示に切り替えて最前面化する方式も可能。ただしゲーム中に本体を小さくすると他タブへのアクセス性が落ちるため、別ウィンドウ方式を本命とする。
+
+## ビルド手順
+
+### 前提
+
+- Node.js 20 以上
+- Rust（stable、rustup 推奨）
+- Windows: Microsoft C++ Build Tools と WebView2 ランタイム（Windows 11 は標準搭載）
+
+### ローカル開発
+
+```powershell
+npm install
+npm run tauri dev
+```
+
+### ローカルでインストーラーを作る
+
+```powershell
+npm install
+npm run tauri build
+# 生成物: src-tauri\target\release\bundle\nsis\ApexToolJP_0.1.0_x64-setup.exe
+```
+
+### GitHub Actions で作る
+
+`.github/workflows/build.yml` が `windows-latest` で Tauri をビルドし、NSIS インストーラーをアーティファクトとして保存します。
+
+- 手動実行: Actions タブ → 「Windows ビルド」→ Run workflow
+- タグ `v*` を push した場合も自動実行されます
+- 生成物は実行結果の Artifacts（`ApexToolJP-windows-installer`）からダウンロードできます
+
+## 構成
+
+```
+apex-tool-ja/
+├─ index.html / vite.config.ts / tsconfig.json
+├─ src/                        # フロント（React + TypeScript）
+│  ├─ App.tsx                  # サイドバー + タブ遷移
+│  ├─ lib/api.ts               # Tauri コマンドの型付きラッパー
+│  └─ pages/
+│     ├─ LaunchOptionsPage.tsx # 起動オプション（v0.1.0 実働）
+│     ├─ ColorPage.tsx         # 色調（スライダー即時適用の枠）
+│     ├─ SettingsPage.tsx      # 設定（videoconfig）※プレースホルダ
+│     ├─ TrackerPage.tsx       # 戦績 ※プレースホルダ
+│     ├─ R5Page.tsx            # R5 ※プレースホルダ
+│     └─ AlgsPage.tsx          # ALGS ※プレースホルダ
+├─ src-tauri/                  # ネイティブ側（Rust）
+│  ├─ tauri.conf.json          # アプリ設定（NSIS / 日本語インストーラー）
+│  ├─ Cargo.toml
+│  └─ src/
+│     ├─ lib.rs                # コマンド登録 + 終了時の色調復元フック
+│     ├─ steam.rs              # 起動オプション読み書き・プリセット・バックアップ
+│     ├─ color.rs              # 色調（NVAPI はスタブ、保存・復元は実装済み）
+│     ├─ videoconfig.rs        # videoconfig 読み書き・バックアップ・読み取り専用管理
+│     ├─ tracker.rs            # ALS API クライアント + SQLite 保存
+│     └─ r5.rs                 # R5 cfg 書き込み + 本家 Apex フォルダ書き込み拒否ガード
+└─ .github/workflows/build.yml # Windows インストーラーの CI ビルド
+```
+
+## 安全設計
+
+- ファイルへの書き込みは、対象が何であれ**必ず事前バックアップ**を取ります。
+- R5 の cfg 書き込みは、本家 Apex Legends のインストールフォルダと判定したパスを明示的に拒否します。
+- 色調はアプリ終了時に元の値へ自動復元されます。
+- ゲームプロセスへの注入・メモリ読み書きは行いません。

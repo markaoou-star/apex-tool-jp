@@ -1,0 +1,51 @@
+mod color;
+mod r5;
+mod steam;
+mod tracker;
+mod videoconfig;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let app = tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            // videoconfig（設定タブ）— 今後追加予定
+            videoconfig::vc_read,
+            videoconfig::vc_write,
+            videoconfig::vc_apply_settings,
+            videoconfig::vc_set_readonly,
+            videoconfig::vc_backup,
+            // Steam 起動オプション（v0.1.0 の中核機能）
+            steam::steam_find_localconfig,
+            steam::steam_get_launch_options,
+            steam::steam_set_launch_options,
+            steam::steam_list_backups,
+            steam::steam_restore_backup,
+            steam::steam_list_presets,
+            steam::steam_save_preset,
+            steam::steam_delete_preset,
+            steam::steam_apply_preset,
+            // 色調（デジタルバイブランス / Gamma）— モジュール＋画面枠まで（実適用は NVAPI 接続後）
+            color::color_get_state,
+            color::color_apply,
+            color::color_restore_original,
+            // 戦績トラッカー — 今後追加予定
+            tracker::tracker_db_path,
+            tracker::tracker_fetch_snapshot,
+            tracker::tracker_list_snapshots,
+            // R5Reloaded — 今後追加予定
+            r5::r5_check_install,
+            r5::r5_list_cfg,
+            r5::r5_read_cfg,
+            r5::r5_write_cfg,
+            // TODO: ALGS データ取得コマンド（als.rs として分離予定）
+        ])
+        .build(tauri::generate_context!())
+        .expect("ApexToolJP の起動に失敗しました");
+
+    app.run(|_app_handle, event| {
+        // 終了時に色調を元の値へ復元する
+        if let tauri::RunEvent::ExitRequested { .. } = event {
+            color::restore_on_exit();
+        }
+    });
+}

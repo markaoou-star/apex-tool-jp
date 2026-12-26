@@ -1,0 +1,53 @@
+import { useState } from "react";
+import LaunchOptionsPage from "./pages/LaunchOptionsPage";
+import ColorPage from "./pages/ColorPage";
+import SettingsPage from "./pages/SettingsPage";
+import TrackerPage from "./pages/TrackerPage";
+import R5Page from "./pages/R5Page";
+import AlgsPage from "./pages/AlgsPage";
+
+type TabId = "launch" | "color" | "settings" | "tracker" | "r5" | "algs";
+
+const TABS: { id: TabId; label: string }[] = [
+  { id: "launch", label: "起動オプション" },
+  { id: "color", label: "色調" },
+  { id: "settings", label: "設定（videoconfig）" },
+  { id: "tracker", label: "戦績" },
+  { id: "r5", label: "R5" },
+  { id: "algs", label: "ALGS" },
+];
+
+export default function App() {
+  const [tab, setTab] = useState<TabId>("launch");
+
+  return (
+    <div className="app">
+      <aside className="sidebar">
+        <h1 className="logo">ApexToolJP</h1>
+        <nav>
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              className={tab === t.id ? "nav-item active" : "nav-item"}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+        <p className="sidebar-note">
+          v0.1.0: 起動オプション機能を搭載。他の機能は順次追加予定です。
+          書き込みはすべてバックアップ付き。本家 Apex フォルダへの書き込みは行いません。
+        </p>
+      </aside>
+      <main className="main">
+        {tab === "launch" && <LaunchOptionsPage />}
+        {tab === "color" && <ColorPage />}
+        {tab === "settings" && <SettingsPage />}
+        {tab === "tracker" && <TrackerPage />}
+        {tab === "r5" && <R5Page />}
+        {tab === "algs" && <AlgsPage />}
+      </main>
+    </div>
+  );
+}

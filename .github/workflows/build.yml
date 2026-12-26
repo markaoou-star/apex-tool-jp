@@ -1,0 +1,44 @@
+name: Windows ビルド
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: チェックアウト
+        uses: actions/checkout@v4
+
+      - name: Node.js セットアップ
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Rust セットアップ
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust キャッシュ
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: フロント依存インストール
+        run: npm install
+
+      - name: Tauri ビルド（NSIS インストーラー）
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: --bundles nsis
+
+      - name: インストーラーをアーティファクト化
+        uses: actions/upload-artifact@v4
+        with:
+          name: ApexToolJP-windows-installer
+          path: src-tauri/target/release/bundle/nsis/*
+          if-no-files-found: error
