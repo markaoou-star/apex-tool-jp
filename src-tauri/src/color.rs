@@ -361,13 +361,31 @@ fn estimate_gamma(ramp: &[u16]) -> f32 {
     }
 }
 
-// Win32 ガンマランプ API（user32 / gdi32 を直接宣言する。
+// Win32 ガンマランプ API（user32 / gdi32 / kernel32 を直接宣言する。
 // windows クレート 0.58 では当該関数が Gdi モジュールに含まれないため FFI で持つ）
+#[cfg(windows)]
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetLastError() -> u32;
+}
+
 #[cfg(windows)]
 #[link(name = "user32")]
 extern "system" {
     fn GetDC(hwnd: *mut c_void) -> *mut c_void;
     fn ReleaseDC(hwnd: *mut c_void, hdc: *mut c_void) -> i32;
+    fn EnumDisplayDevicesW(
+        lp_device: *const u16,
+        i_dev_num: u32,
+        lp_display_device: *mut DisplayDeviceW,
+        dw_flags: u32,
+    ) -> i32;
+    fn CreateDCW(
+        lpsz_driver: *const u16,
+        lpsz_device: *const u16,
+        lpsz_output: *const u16,
+        lp_init_data: *const c_void,
+    ) -> *mut c_void;
 }
 
 #[cfg(windows)]
@@ -375,6 +393,72 @@ extern "system" {
 extern "system" {
     fn GetDeviceGammaRamp(hdc: *mut c_void, ramp: *mut c_void) -> i32;
     fn SetDeviceGammaRamp(hdc: *mut c_void, ramp: *const c_void) -> i32;
+    fn DeleteDC(hdc: *mut c_void) -> i32;
+}
+
+/// DISPLAY_DEVICEW（user32 の EnumDisplayDevicesW 用）
+#[cfg(windows)]
+#[repr(C)]
+struct DisplayDeviceW {
+    cb: u32,
+    device_name: [u16; 32],
+    device_string: [u16; 128],
+    state_flags: u32,
+    device_id: [u16; 128],
+    device_key: [u16; 128],
+}
+
+#[cfg(windows)]
+const DISPLAY_DEVICE_ATTACHED_TO_DESKTOP: u32 = 0x1;
+#[cfg(windows)]
+const DISPLAY_DEVICE_PRIMARY_DEVICE: u32 = 0x4;
+
+/// プライマリディスプレイのデバイス名（例: `\\.\DISPLAY1`、NUL 終端込み）を返す。
+/// プライマリが見つからなければ、デスクトップに接続された最初のディスプレイを返す。
+#[cfg(windows)]
+fn primary_display_device_name() -> Option<Vec<u16>> {
+    unsafe {
+        let mut fallback: Option<Vec<u16>> = None;
+        for i in 0..16u32 {
+            let mut dd = DisplayDeviceW {
+                cb: std::mem::size_of::<DisplayDeviceW>() as u32,
+                device_name: [0; 32],
+                device_string: [0; 128],
+                state_flags: 0,
+                device_id: [0; 128],
+                device_key: [0; 128],
+            };
+            if EnumDisplayDevicesW(std::ptr::null(), i, &mut dd, 0) == 0 {
+                break;
+            }
+            if dd.state_flags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP == 0 {
+                continue;
+            }
+            if dd.state_flags & DISPLAY_DEVICE_PRIMARY_DEVICE != 0 {
+                return Some(dd.device_name.to_vec());
+            }
+            if fallback.is_none() {
+                fallback = Some(dd.device_name.to_vec());
+            }
+        }
+        fallback
+    }
+}
+
+/// ランプを検証し、各チャンネルが単調非減少・範囲内（u16 のため 0..=65535）に
+/// 収まるよう丸めたコピーを返す。SetDeviceGammaRamp は単調でないランプを
+/// 弾くことがあるため、書き込み前に必ず通す。
+fn sanitize_ramp(ramp: &[u16]) -> Vec<u16> {
+    let mut out = ramp.to_vec();
+    for ch in 0..3 {
+        let base = ch * 256;
+        for i in 1..256 {
+            if out[base + i] < out[base + i - 1] {
+                out[base + i] = out[base + i - 1];
+            }
+        }
+    }
+    out
 }
 
 #[cfg(windows)]
@@ -382,13 +466,19 @@ fn gamma_ramp_read() -> Result<Vec<u16>, String> {
     unsafe {
         let hdc = GetDC(std::ptr::null_mut());
         if hdc.is_null() {
-            return Err("ディスプレイの DC が取得できませんでした".to_string());
+            let e = GetLastError();
+            return Err(format!(
+                "ディスプレイの DC が取得できませんでした (GetLastError={e})"
+            ));
         }
         let mut ramp = vec![0u16; 768];
         let ok = GetDeviceGammaRamp(hdc, ramp.as_mut_ptr() as *mut c_void);
+        let err = if ok == 0 { GetLastError() } else { 0 };
         ReleaseDC(std::ptr::null_mut(), hdc);
         if ok == 0 {
-            return Err("ガンマランプの取得に失敗しました".to_string());
+            return Err(format!(
+                "ガンマランプの取得に失敗しました (GetLastError={err})"
+            ));
         }
         Ok(ramp)
     }
@@ -404,17 +494,53 @@ fn gamma_ramp_write(ramp: &[u16]) -> Result<(), String> {
     if ramp.len() != 768 {
         return Err("ガンマランプの形式が不正です".to_string());
     }
+    let ramp = sanitize_ramp(ramp);
     unsafe {
+        // 第1経路: GetDC(NULL)（画面全体の DC）経由
         let hdc = GetDC(std::ptr::null_mut());
         if hdc.is_null() {
-            return Err("ディスプレイの DC が取得できませんでした".to_string());
+            let e = GetLastError();
+            return Err(format!(
+                "ディスプレイの DC が取得できませんでした (GetLastError={e})"
+            ));
         }
         let ok = SetDeviceGammaRamp(hdc, ramp.as_ptr() as *const c_void);
+        let err1 = if ok == 0 { GetLastError() } else { 0 };
         ReleaseDC(std::ptr::null_mut(), hdc);
-        if ok == 0 {
-            return Err("ガンマランプの設定に失敗しました".to_string());
+        if ok != 0 {
+            return Ok(());
         }
-        Ok(())
+        // 第2経路: プライマリディスプレイのデバイス名で CreateDCW した DC 経由。
+        // GetDC(NULL) だとマルチモニタ環境等でランプが効かない/失敗する場合がある。
+        match primary_display_device_name() {
+            Some(name) => {
+                let driver: Vec<u16> = "DISPLAY\0".encode_utf16().collect();
+                let dc2 = CreateDCW(
+                    driver.as_ptr(),
+                    name.as_ptr(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                );
+                if dc2.is_null() {
+                    let e2 = GetLastError();
+                    return Err(format!(
+                        "ガンマランプの設定に失敗しました（第1経路 GetDC: GetLastError={err1} / 第2経路 CreateDCW: DC の取得に失敗 GetLastError={e2}）"
+                    ));
+                }
+                let ok2 = SetDeviceGammaRamp(dc2, ramp.as_ptr() as *const c_void);
+                let err2 = if ok2 == 0 { GetLastError() } else { 0 };
+                DeleteDC(dc2);
+                if ok2 != 0 {
+                    return Ok(());
+                }
+                Err(format!(
+                    "ガンマランプの設定に失敗しました（第1経路 GetDC: GetLastError={err1} / 第2経路 CreateDCW: GetLastError={err2}）"
+                ))
+            }
+            None => Err(format!(
+                "ガンマランプの設定に失敗しました（第1経路 GetDC: GetLastError={err1} / 第2経路: プライマリディスプレイが見つかりません）"
+            )),
+        }
     }
 }
 
@@ -496,7 +622,8 @@ pub fn color_get_state() -> ColorState {
     to_state(&load_store())
 }
 
-/// 色調を即時適用する（スライダーの onChange から呼ばれる想定）
+/// 色調をシステムへ適用する（色調画面の「システムに適用」ボタンから呼ばれる。
+/// スライダー操作だけでは呼ばれず、プレビューにのみ反映される）
 /// 初回適用時に元の値（DVC 生レベルとガンマランプを含む）を保存する。
 #[tauri::command]
 pub fn color_apply(digital_vibrance: i32, gamma: f32) -> Result<ColorState, String> {

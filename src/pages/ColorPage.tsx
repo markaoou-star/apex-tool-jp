@@ -9,9 +9,11 @@ import ScreenshotPreview from "../components/ScreenshotPreview";
 
 export default function ColorPage() {
   const [state, setState] = useState<ColorState | null>(null);
+  // 編集中の値（スライダー）。システムへは「システムに適用」を押すまで反映しない。
   const [vibrance, setVibrance] = useState(50);
   const [gamma, setGamma] = useState(1.0);
   const [error, setError] = useState("");
+  const [applying, setApplying] = useState(false);
 
   useEffect(() => {
     colorGetState()
@@ -23,13 +25,24 @@ export default function ColorPage() {
       .catch((e) => setError(String(e)));
   }, []);
 
-  // スライダーを動かしたら即時適用する（Apex を起動したまま裏で調整する想定）
-  const apply = async (v: number, g: number) => {
+  // 適用済みの値と編集中の値が異なるか（「未適用の変更」表示用）
+  const dirty =
+    state !== null &&
+    (vibrance !== state.current.digital_vibrance ||
+      Math.abs(gamma - state.current.gamma) > 0.001);
+
+  const applyToSystem = async () => {
     setError("");
+    setApplying(true);
     try {
-      setState(await colorApply(v, g));
+      const s = await colorApply(vibrance, gamma);
+      setState(s);
+      setVibrance(s.current.digital_vibrance);
+      setGamma(s.current.gamma);
     } catch (e) {
       setError(String(e));
+    } finally {
+      setApplying(false);
     }
   };
 
@@ -37,7 +50,9 @@ export default function ColorPage() {
     <div className="page">
       <h2>色調</h2>
       <p className="desc">
-        デジタルバイブランスと Gamma を調整します。スライダーを動かすと即時適用されます。
+        デジタルバイブランスと Gamma を調整します。スライダーを動かしても
+        システムへはまだ適用されず、下のプレビュー（適用後イメージ）だけに反映されます。
+        「システムに適用」を押した時にだけ、実際の画面へ反映されます。
         調整するかは任意です。「元に戻す」かアプリ終了時に、元の値へ自動で復元されます。
       </p>
       {state && !state.nvapi_available && (
@@ -59,11 +74,7 @@ export default function ColorPage() {
           max={100}
           step={1}
           value={vibrance}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            setVibrance(v);
-            void apply(v, gamma);
-          }}
+          onChange={(e) => setVibrance(Number(e.target.value))}
         />
       </div>
 
@@ -77,15 +88,14 @@ export default function ColorPage() {
           max={2.0}
           step={0.01}
           value={gamma}
-          onChange={(e) => {
-            const g = Number(e.target.value);
-            setGamma(g);
-            void apply(vibrance, g);
-          }}
+          onChange={(e) => setGamma(Number(e.target.value))}
         />
       </div>
 
       <div className="row">
+        <button onClick={() => void applyToSystem()} disabled={applying || !dirty}>
+          システムに適用
+        </button>
         <button
           onClick={async () => {
             setError("");
@@ -101,6 +111,13 @@ export default function ColorPage() {
         >
           元に戻す
         </button>
+        {dirty && <span className="desc">未適用の変更があります</span>}
+        {state && !dirty && (
+          <span className="desc">
+            適用中: バイブランス {state.current.digital_vibrance} / Gamma{" "}
+            {state.current.gamma.toFixed(2)}
+          </span>
+        )}
         {state?.original && (
           <span className="desc">
             元の値: バイブランス {state.original.digital_vibrance} / Gamma{" "}
@@ -111,8 +128,9 @@ export default function ColorPage() {
 
       <h3>スクリーンショットでプレビュー</h3>
       <p className="desc">
-        Apex のスクショを読み込むと、上のスライダーの値（バイブランス / Gamma）を
-        適用したらどう見えるかを、その場で見本表示します。実画面へは適用されません。
+        Apex のスクショを読み込むと、編集中のスライダーの値（バイブランス / Gamma）を
+        適用したらどう見えるかを、その場で見本表示します。元画像は常に無加工で表示され、
+        実画面へも適用されません。
       </p>
       <ScreenshotPreview vibrance={vibrance} gamma={gamma} />
 
