@@ -9,6 +9,8 @@ on:
 jobs:
   build-windows:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - name: チェックアウト
         uses: actions/checkout@v4
@@ -29,16 +31,19 @@ jobs:
       - name: フロント依存インストール
         run: npm install
 
-      - name: Tauri ビルド（NSIS インストーラー）
+      # tauri-action がリリースを作成し、インストーラー・署名付きアップデート
+      # 成果物・latest.json をアップロードする（自動アップデート用）。
+      # 手動 dispatch の場合は tauri.conf.json の版数からタグ v__VERSION__ が付く。
+      - name: Tauri ビルド＋リリース作成
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          tagName: v__VERSION__
+          releaseName: "ApexToolJP v__VERSION__"
+          releaseBody: "ApexToolJP の新しい版です。アプリ内の「アップデート」欄からも更新できます。変更点はリリースページとリポジトリの履歴をご覧ください。"
+          releaseDraft: true
+          prerelease: false
           args: --bundles nsis
-
-      - name: インストーラーをアーティファクト化
-        uses: actions/upload-artifact@v4
-        with:
-          name: ApexToolJP-windows-installer
-          path: src-tauri/target/release/bundle/nsis/*
-          if-no-files-found: error

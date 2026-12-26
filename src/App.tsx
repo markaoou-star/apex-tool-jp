@@ -7,6 +7,7 @@ import R5Page from "./pages/R5Page";
 import AlgsPage from "./pages/AlgsPage";
 import SourcesPage from "./pages/SourcesPage";
 import SoundPage from "./pages/SoundPage";
+import UpdaterPanel from "./components/UpdaterPanel";
 
 type TabId = "launch" | "color" | "settings" | "sound" | "sources" | "tracker" | "r5" | "algs";
 
@@ -46,8 +47,9 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <UpdaterPanel />
         <p className="sidebar-note">
-          v0.6.0: 起動オプション＋色調＋videoconfig編集＋サウンド（音量調整）が実働。推奨値の根拠は「根拠・出典」タブにまとめています。他の機能は順次追加予定です。
+          v0.7.0: 起動オプション＋色調＋videoconfig編集＋サウンド（音量調整）が実働。自動アップデートに対応しました。推奨値の根拠は「根拠・出典」タブにまとめています。他の機能は順次追加予定です。
           書き込みはすべてバックアップ付き。本家 Apex フォルダへの書き込みは行いません。
         </p>
       </aside>

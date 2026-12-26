@@ -1,6 +1,6 @@
 [package]
 name = "apex-tool-jp"
-version = "0.6.1"
+version = "0.7.0"
 description = "Apex Legends 向け日本語デスクトップツール（videoconfig編集・起動オプション・戦績トラッカー・R5・ALGS）"
 edition = "2021"
 
@@ -13,6 +13,9 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+# 自動アップデート（GitHub Releases の latest.json を参照）と再起動
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # ALS API（api.mozambiquehe.re）への HTTPS クライアント

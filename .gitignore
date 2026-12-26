@@ -1,5 +1,6 @@
 node_modules/
 dist/
 src-tauri/target/
+.keys/
 .gh-*
 gh_auth.py

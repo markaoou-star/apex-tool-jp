@@ -9,6 +9,8 @@ mod videoconfig;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             // videoconfig（設定タブ）— 今後追加予定
             videoconfig::vc_read,

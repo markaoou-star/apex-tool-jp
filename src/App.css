@@ -72,11 +72,89 @@ body {
 }
 
 .sidebar-note {
-  margin-top: auto;
+  margin-top: 10px;
   font-size: 11px;
   line-height: 1.5;
   color: #8a8f9c;
   padding: 0 8px;
+}
+
+.updater-panel {
+  margin-top: auto;
+  border-top: 1px solid #2c2e36;
+  padding: 12px 8px 4px;
+  font-size: 12px;
+  color: #c9ccd4;
+}
+
+.updater-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.updater-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.updater-version {
+  color: #8a8f9c;
+  font-size: 11px;
+}
+
+.updater-msg {
+  margin: 6px 0;
+  line-height: 1.5;
+}
+
+.updater-error {
+  color: #e88;
+}
+
+.updater-notes {
+  max-height: 120px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #26282f;
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 6px 0;
+}
+
+.updater-panel button {
+  width: 100%;
+  padding: 7px 8px;
+  margin-top: 6px;
+  border: 1px solid #3a3d47;
+  border-radius: 6px;
+  background: #26282f;
+  color: #c9ccd4;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.updater-panel button:hover:not(:disabled) {
+  background: #2f323b;
+}
+
+.updater-panel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.updater-panel .updater-install {
+  background: #cd3333;
+  border-color: #cd3333;
+  color: #fff;
+}
+
+.updater-panel .updater-install:hover:not(:disabled) {
+  background: #d94444;
 }
 
 .main {
