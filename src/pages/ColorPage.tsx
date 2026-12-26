@@ -5,6 +5,7 @@ import {
   colorRestoreOriginal,
   type ColorState,
 } from "../lib/api";
+import ScreenshotPreview from "../components/ScreenshotPreview";
 
 export default function ColorPage() {
   const [state, setState] = useState<ColorState | null>(null);
@@ -41,11 +42,12 @@ export default function ColorPage() {
       </p>
       {state && !state.nvapi_available && (
         <div className="placeholder">
-          NVAPI が利用できないため、色調の適用はできません（NVIDIA GPU
-          とドライバが必要です）。デジタルバイブランスは NVAPI
-          経由、Gamma はガンマランプ経由で実画面へ即時反映されます。
+          デジタルバイブランスは利用できません
+          {state.nvapi_error ? `（${state.nvapi_error}）` : ""}
+          。Gamma はガンマランプ経由のため、このまま調整できます。
         </div>
       )}
+      {state?.apply_error && <p className="error">{state.apply_error}</p>}
 
       <div className="slider-block">
         <label>
@@ -106,6 +108,13 @@ export default function ColorPage() {
           </span>
         )}
       </div>
+
+      <h3>スクリーンショットでプレビュー</h3>
+      <p className="desc">
+        Apex のスクショを読み込むと、上のスライダーの値（バイブランス / Gamma）を
+        適用したらどう見えるかを、その場で見本表示します。実画面へは適用されません。
+      </p>
+      <ScreenshotPreview vibrance={vibrance} gamma={gamma} />
 
       {error && <p className="error">{error}</p>}
     </div>

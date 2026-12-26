@@ -86,6 +86,10 @@ export interface ColorState {
   current: ColorSettings;
   original: ColorSettings | null;
   nvapi_available: boolean;
+  /** NVAPI が使えない理由（失敗した段階と status を含む）。Gamma は別経路で調整可能 */
+  nvapi_error: string | null;
+  /** 直近の適用で失敗した項目のメッセージ */
+  apply_error: string | null;
   stub_mode: boolean;
 }
 
@@ -94,6 +98,21 @@ export const colorApply = (digitalVibrance: number, gamma: number) =>
   invoke<ColorState>("color_apply", { digitalVibrance, gamma });
 export const colorRestoreOriginal = () =>
   invoke<ColorState>("color_restore_original");
+
+// ---------- サウンド（マスターボリューム / Apex 音量） ----------
+export interface AudioState {
+  master_volume: number | null;
+  master_muted: boolean;
+  apex_found: boolean;
+  apex_volume: number | null;
+  apex_process_name: string | null;
+}
+
+export const audioGetState = () => invoke<AudioState>("audio_get_state");
+export const audioSetMasterVolume = (volume: number) =>
+  invoke<AudioState>("audio_set_master_volume", { volume });
+export const audioSetApexVolume = (volume: number) =>
+  invoke<AudioState>("audio_set_apex_volume", { volume });
 
 // ---------- 戦績トラッカー（今後追加予定） ----------
 export interface Snapshot {

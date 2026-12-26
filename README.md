@@ -31,8 +31,8 @@ Apex Legends 向けの日本語デスクトップツール（Tauri 2 + React + T
 ### 色調（デジタルバイブランス / Gamma）
 
 - 使うかどうかは任意です。スライダーを動かすと即時適用（`color_apply` コマンド）され、初回適用時に元の値を `%APPDATA%\ApexToolJP\color.json` に保存し、「元に戻す」操作とアプリ終了時に自動復元します。
-- 実装（v0.2.0）: デジタルバイブランスは `nvapi64.dll` を動的ロードし、`NvAPI_NVIDIA_GetDVCInfoEx` / `SetDVCLevelEx` で先頭の NVIDIA ディスプレイへ適用します（レベル範囲はデバイス値で 0〜100% に換算）。Gamma は Win32 の `SetDeviceGammaRamp` でプライマリディスプレイのガンマランプを書き換えます。元の DVC 生レベルとガンマランプは初回適用時にそのまま保存され、復元時は正確に書き戻されます。
-- NVAPI が使えない環境（非 NVIDIA 等）では、色調の適用はエラーになります（アプリ自体は動作します）。
+- 実装（v0.2.0）: デジタルバイブランスは `nvapi64.dll` を動的ロードし、`NvAPI_GetDVCInfoEx` / `SetDVCLevelEx` で先頭の NVIDIA ディスプレイへ適用します（レベル範囲はデバイス値で 0〜100% に換算）。Gamma は Win32 の `SetDeviceGammaRamp` でプライマリディスプレイのガンマランプを書き換えます。元の DVC 生レベルとガンマランプは初回適用時にそのまま保存され、復元時は正確に書き戻されます。
+- **v0.4.0 で色調 NVAPI の不具合を修正**しました: ①構造体バージョンフィールドの組み立てが逆だった問題（MAKE_NVAPI_VERSION の正しい並びへ）、②GetDVCInfoEx の関数 ID が実働実装と違っていた問題、③呼び出し引数（OutputId）が欠けていた問題、④構造体のフィールド順。あわせて、バイブランスと Gamma を項目ごとに適用するよう分離し、NVAPI が使えない環境でも Gamma だけは調整できるようにしました。バイブランスが使えない場合は、失敗した段階（DLL読み込み／初期化／関数取得／DVC読み取り）と status 値を画面に表示します。照合の記録は `research/nvapi-dvc-verification.md`。
 
 ### 設定（videoconfig.txt 編集、v0.3.0）
 

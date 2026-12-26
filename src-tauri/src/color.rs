@@ -4,7 +4,11 @@
 //! - デジタルバイブランス: `nvapi64.dll` を libloading で動的ロードし、
 //!   `nvapi_QueryInterface` 経由で関数アドレスを取得して
 //!   `NvAPI_Initialize` → `NvAPI_EnumNvidiaDisplayHandle` →
-//!   `NvAPI_NVIDIA_GetDVCInfoEx` / `NvAPI_NVIDIA_SetDVCLevelEx` を呼ぶ。
+//!   `NvAPI_GetDVCInfoEx` / `NvAPI_SetDVCLevelEx` を呼ぶ。
+//!   DVC Ex 系は公開ヘッダーに無い非公開インターフェースで、関数 ID・
+//!   引数（DisplayHandle, OutputId, *info）・構造体レイアウトは
+//!   実働実装（ApexStudio の nvapi_dvc.rs、NvAPIWrapper の dual-path 実装）と
+//!   照合した値を使う。照合の記録は research/nvapi-dvc-verification.md。
 //!   DVC のレベル範囲（min〜max）はデバイスから取得した値で 0〜100% に換算する。
 //!   NVAPI が使えない環境（非 NVIDIA 等）ではエラーを返し、アプリは落とさない。
 //! - Gamma: Win32 の `GetDeviceGammaRamp` / `SetDeviceGammaRamp` で
@@ -59,6 +63,13 @@ pub struct ColorState {
     pub original: Option<ColorSettings>,
     /// NVAPI が利用可能か（NVIDIA GPU + ドライバが必要）
     pub nvapi_available: bool,
+    /// NVAPI が使えない場合、その理由（失敗した段階と status 値を含む）。
+    /// Gamma は NVAPI と無関係に調整できるため、これはバイブランス側の情報。
+    pub nvapi_error: Option<String>,
+    /// 直近の適用で失敗した項目のメッセージ（成功時は None）。
+    /// バイブランスと Gamma は項目ごとに適用するので、片方の失敗は
+    /// もう片方を巻き込まない。
+    pub apply_error: Option<String>,
     /// スタブ動作中か（実実装になったため常に false）
     pub stub_mode: bool,
 }
@@ -106,44 +117,64 @@ fn save_store(store: &ColorStore) -> Result<(), String> {
 }
 
 fn to_state(store: &ColorStore) -> ColorState {
+    to_state_with_error(store, None)
+}
+
+fn to_state_with_error(store: &ColorStore, apply_error: Option<String>) -> ColorState {
+    let (nvapi_available, nvapi_error) = match nvapi() {
+        Ok(_) => (true, None),
+        Err(e) => (false, Some(e)),
+    };
     ColorState {
         current: store.current,
         original: store.original,
-        nvapi_available: nvapi().is_some(),
+        nvapi_available,
+        nvapi_error,
+        apply_error,
         stub_mode: false,
     }
 }
 
 // ---------- NVAPI（デジタルバイブランス） ----------
 
-// nvapi_QueryInterface へ渡す関数 ID
+// nvapi_QueryInterface へ渡す関数 ID。
+// 照合記録: research/nvapi-dvc-verification.md
+// - Initialize / EnumNvidiaDisplayHandle は公開情報で複数一致。
+// - GetDVCInfoEx は旧値 0x0A48241B が実働実装と一致せず、
+//   ApexStudio（実働）の 0x0E45002D を採用。SetDVCLevelEx は一致。
 const NVAPI_INITIALIZE_ID: u32 = 0x0150_E828;
 const NVAPI_ENUM_DISPLAY_HANDLE_ID: u32 = 0x9ABD_D40D;
-const NVAPI_GET_DVC_INFO_EX_ID: u32 = 0x0A48_241B;
+const NVAPI_GET_DVC_INFO_EX_ID: u32 = 0x0E45_002D;
 const NVAPI_SET_DVC_LEVEL_EX_ID: u32 = 0x4A82_C2B1;
 
 type QueryInterfaceFn = unsafe extern "C" fn(u32) -> *mut c_void;
 type InitializeFn = unsafe extern "C" fn() -> i32;
 type EnumDisplayHandleFn = unsafe extern "C" fn(u32, *mut *mut c_void) -> i32;
-type GetDvcInfoExFn = unsafe extern "C" fn(*mut c_void, *mut NvDvcInfoEx) -> i32;
-type SetDvcLevelExFn = unsafe extern "C" fn(*mut c_void, *const NvDvcInfoEx) -> i32;
+// DVC Ex 系は (DisplayHandle, OutputId, *info) の3引数
+// （NvAPIWrapper の DisplayApi.GetDVCInfoEx(OutputId 版) と
+//   ApexStudio の GetDvcInfoExFn が一致）。OutputId は 0 を渡す。
+type GetDvcInfoExFn = unsafe extern "C" fn(*mut c_void, u32, *mut NvDvcInfoEx) -> i32;
+type SetDvcLevelExFn = unsafe extern "C" fn(*mut c_void, u32, *mut NvDvcInfoEx) -> i32;
 
-/// NV_DVC_INFO_EX（nvapi.h）
+/// NV_DISPLAY_DVC_INFO_EX（非公開ヘッダー由来）。
+/// フィールド順は実働実装（ApexStudio の NvDisplayDvcInfoEx）と一致させる:
+/// version / current / min / max / default。
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct NvDvcInfoEx {
     version: u32,
     current_level: i32,
-    default_level: i32,
     min_level: i32,
     max_level: i32,
+    default_level: i32,
 }
 
 impl NvDvcInfoEx {
     fn new() -> Self {
         Self {
-            // MAKE_NVAPI_VERSION(sizeof(NV_DVC_INFO_EX), 1)
-            version: ((std::mem::size_of::<Self>() as u32) << 16) | 1,
+            // MAKE_NVAPI_VERSION(sizeof, 1) = sizeof | (1 << 16)
+            // （下位16bitがサイズ、上位16bitがバージョン。旧コードは逆だった）
+            version: (std::mem::size_of::<Self>() as u32) | (1u32 << 16),
             ..Default::default()
         }
     }
@@ -161,34 +192,45 @@ struct NvApi {
 unsafe impl Send for NvApi {}
 unsafe impl Sync for NvApi {}
 
-static NVAPI: OnceLock<Option<NvApi>> = OnceLock::new();
+/// ロード結果は失敗理由ごと保持する（UI に「どの段階で失敗したか」を出すため）
+static NVAPI: OnceLock<Result<NvApi, String>> = OnceLock::new();
 
-fn nvapi() -> Option<&'static NvApi> {
-    NVAPI.get_or_init(|| unsafe { load_nvapi().ok() }).as_ref()
+fn nvapi() -> Result<&'static NvApi, String> {
+    NVAPI
+        .get_or_init(|| unsafe { load_nvapi() })
+        .as_ref()
+        .map_err(|e| e.clone())
 }
 
 unsafe fn load_nvapi() -> Result<NvApi, String> {
     let lib = libloading::Library::new("nvapi64.dll")
-        .map_err(|e| format!("nvapi64.dll を読み込めませんでした: {e}"))?;
+        .map_err(|e| format!("DLL読み込み失敗: nvapi64.dll を読み込めませんでした: {e}"))?;
     let query: QueryInterfaceFn = *lib
         .get::<QueryInterfaceFn>(b"nvapi_QueryInterface")
-        .map_err(|e| format!("nvapi_QueryInterface が見つかりません: {e}"))?;
+        .map_err(|e| format!("関数取得失敗: nvapi_QueryInterface が見つかりません: {e}"))?;
 
     let init_ptr = query(NVAPI_INITIALIZE_ID);
     if init_ptr.is_null() {
-        return Err("NvAPI_Initialize が取得できませんでした".to_string());
+        return Err("関数取得失敗: NvAPI_Initialize が取得できませんでした".to_string());
     }
     let initialize: InitializeFn = std::mem::transmute(init_ptr);
     let status = initialize();
     if status != 0 {
-        return Err(format!("NvAPI_Initialize が失敗しました (status={status})"));
+        return Err(format!(
+            "初期化失敗: NvAPI_Initialize が失敗しました (status={status})"
+        ));
     }
 
     let enum_ptr = query(NVAPI_ENUM_DISPLAY_HANDLE_ID);
     let get_ptr = query(NVAPI_GET_DVC_INFO_EX_ID);
     let set_ptr = query(NVAPI_SET_DVC_LEVEL_EX_ID);
     if enum_ptr.is_null() || get_ptr.is_null() || set_ptr.is_null() {
-        return Err("NVAPI の DVC 関数が取得できませんでした".to_string());
+        return Err(format!(
+            "関数取得失敗: NVAPI の DVC 関数が取得できませんでした (enum={}, get={}, set={})",
+            !enum_ptr.is_null(),
+            !get_ptr.is_null(),
+            !set_ptr.is_null()
+        ));
     }
 
     // DLL はプロセス終了まで読み込んだままにする（関数アドレスの寿命保証）
@@ -214,45 +256,69 @@ fn primary_display_handle(api: &NvApi) -> Result<*mut c_void, String> {
 
 /// 現在の表示（先頭の NVIDIA ディスプレイ）の DVC 情報を取得する
 fn dvc_read_info() -> Result<NvDvcInfoEx, String> {
-    let api = nvapi()
-        .ok_or("NVAPI が利用できません（NVIDIA GPU とドライバが必要です）".to_string())?;
+    let api = nvapi().map_err(|e| format!("NVAPI が利用できません: {e}"))?;
     let handle = primary_display_handle(api)?;
     let f: GetDvcInfoExFn = unsafe { std::mem::transmute(api.get_dvc) };
     let mut info = NvDvcInfoEx::new();
-    let status = unsafe { f(handle, &mut info) };
+    let status = unsafe { f(handle, 0, &mut info) };
     if status != 0 {
-        return Err(format!("DVC 情報の取得に失敗しました (status={status})"));
+        return Err(format!(
+            "DVC読み取り失敗: DVC 情報の取得に失敗しました (status={status})"
+        ));
     }
     Ok(info)
 }
 
 /// DVC の生レベルを直接設定する（Get で取得した構造体を書き換えて Set する既知の手順）
 fn dvc_write_level(level: i32) -> Result<(), String> {
-    let api = nvapi()
-        .ok_or("NVAPI が利用できません（NVIDIA GPU とドライバが必要です）".to_string())?;
+    let api = nvapi().map_err(|e| format!("NVAPI が利用できません: {e}"))?;
     let handle = primary_display_handle(api)?;
-    let mut info = dvc_read_info()?;
+    let get: GetDvcInfoExFn = unsafe { std::mem::transmute(api.get_dvc) };
+    let mut info = NvDvcInfoEx::new();
+    let status = unsafe { get(handle, 0, &mut info) };
+    if status != 0 {
+        return Err(format!(
+            "DVC読み取り失敗: DVC 情報の取得に失敗しました (status={status})"
+        ));
+    }
     info.current_level = level.clamp(info.min_level, info.max_level);
-    let f: SetDvcLevelExFn = unsafe { std::mem::transmute(api.set_dvc) };
-    let status = unsafe { f(handle, &info) };
+    let set: SetDvcLevelExFn = unsafe { std::mem::transmute(api.set_dvc) };
+    let status = unsafe { set(handle, 0, &mut info) };
     if status != 0 {
         return Err(format!("DVC の設定に失敗しました (status={status})"));
     }
     Ok(())
 }
 
-/// DVC 生レベル → 0〜100% 換算
+/// DVC 生レベル → 0〜100% 換算。
+/// 50% = ドライバの default_level を基準に、min/default/max の区間ごとに
+/// 線形換算する（ApexStudio の map_saturation_to_dvc と同じ考え方。
+/// 旧来の min〜max 全体への線形換算は default が中央でないドライバでずれる）。
 fn level_to_percent(info: &NvDvcInfoEx) -> i32 {
-    let range = (info.max_level - info.min_level).max(1) as f32;
-    (((info.current_level - info.min_level) as f32 / range) * 100.0)
-        .round()
-        .clamp(0.0, 100.0) as i32
+    let cur = info.current_level;
+    let def = info.default_level.clamp(info.min_level, info.max_level);
+    let pct = if cur >= def {
+        let range = (info.max_level - def).max(1) as f32;
+        50.0 + ((cur - def) as f32 / range) * 50.0
+    } else {
+        let range = (def - info.min_level).max(1) as f32;
+        50.0 - ((def - cur) as f32 / range) * 50.0
+    };
+    pct.round().clamp(0.0, 100.0) as i32
 }
 
-/// 0〜100% → DVC 生レベル換算
+/// 0〜100% → DVC 生レベル換算（level_to_percent の逆）
 fn percent_to_level(percent: i32, info: &NvDvcInfoEx) -> i32 {
-    let range = (info.max_level - info.min_level).max(1) as f32;
-    info.min_level + ((percent.clamp(0, 100) as f32 / 100.0) * range).round() as i32
+    let p = percent.clamp(0, 100) as f32;
+    let def = info.default_level.clamp(info.min_level, info.max_level);
+    let level = if p >= 50.0 {
+        let range = (info.max_level - def).max(0) as f32;
+        def as f32 + range * ((p - 50.0) / 50.0)
+    } else {
+        let range = (def - info.min_level).max(0) as f32;
+        def as f32 - range * ((50.0 - p) / 50.0)
+    };
+    (level.round() as i32).clamp(info.min_level, info.max_level)
 }
 
 // ---------- Gamma（Win32 ガンマランプ） ----------
@@ -374,13 +440,21 @@ fn nvapi_get_current() -> ColorSettings {
     .clamped()
 }
 
-/// デバイスへ値を適用する。
-/// DVC（NVAPI）が使えない環境では、ガンマに触る前にエラーを返す。
-fn nvapi_apply(settings: &ColorSettings) -> Result<(), String> {
-    let info = dvc_read_info()?;
-    dvc_write_level(percent_to_level(settings.digital_vibrance, &info))?;
-    gamma_ramp_write(&build_gamma_ramp(settings.gamma))?;
-    Ok(())
+/// デバイスへ値を適用する。バイブランス（NVAPI）と Gamma（ガンマランプ）は
+/// 項目ごとに独立して適用し、片方の失敗でもう片方を巻き込まない。
+/// 戻り値は失敗した項目のメッセージ一覧（空なら全成功）。
+fn nvapi_apply(settings: &ColorSettings) -> Vec<String> {
+    let mut errors = Vec::new();
+    match dvc_read_info()
+        .and_then(|info| dvc_write_level(percent_to_level(settings.digital_vibrance, &info)))
+    {
+        Ok(()) => {}
+        Err(e) => errors.push(format!("デジタルバイブランス: {e}")),
+    }
+    if let Err(e) = gamma_ramp_write(&build_gamma_ramp(settings.gamma)) {
+        errors.push(format!("Gamma: {e}"));
+    }
+    errors
 }
 
 /// 保存済みの「元の値」をデバイスへ書き戻す（DVC・ガンマ両方を試み、最初のエラーを返す）
@@ -437,10 +511,17 @@ pub fn color_apply(digital_vibrance: i32, gamma: f32) -> Result<ColorState, Stri
         gamma,
     }
     .clamped();
-    nvapi_apply(&next)?;
+    // 項目ごとに適用する。片方が失敗しても、成功した側は適用済みとして扱い、
+    // 失敗内容は apply_error で UI に返す（全体を Err にはしない）。
+    let errors = nvapi_apply(&next);
     store.current = next;
     save_store(&store)?;
-    Ok(to_state(&store))
+    let apply_error = if errors.is_empty() {
+        None
+    } else {
+        Some(errors.join(" / "))
+    };
+    Ok(to_state_with_error(&store, apply_error))
 }
 
 /// 元の値へ復元する
