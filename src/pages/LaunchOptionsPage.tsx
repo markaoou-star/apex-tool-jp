@@ -18,6 +18,7 @@ import {
   parseLaunchOptions,
   type BuilderState,
 } from "../lib/launchCatalog";
+import { navigateToSources } from "../lib/nav";
 
 const GROUPS = ["起動・基本", "数値指定", "視認性・負荷軽減"];
 
@@ -169,6 +170,14 @@ export default function LaunchOptionsPage() {
                   </div>
                 )}
                 {item.effectNote && <p className="desc builder-desc">※ {item.effectNote}</p>}
+                <p className="desc builder-desc">
+                  <button
+                    className="link-button"
+                    onClick={() => navigateToSources(`lo-${item.code}`)}
+                  >
+                    出典を見る
+                  </button>
+                </p>
               </div>
             );
           })}

@@ -1,6 +1,6 @@
 [package]
 name = "apex-tool-jp"
-version = "0.4.0"
+version = "0.5.0"
 description = "Apex Legends 向け日本語デスクトップツール（videoconfig編集・起動オプション・戦績トラッカー・R5・ALGS）"
 edition = "2021"
 
@@ -24,3 +24,7 @@ dirs = "5"
 # 色調: nvapi64.dll の動的ロード用
 # （ガンマランプ操作は user32/gdi32 の FFI 直宣言で実装し、windows クレートには依存しない）
 libloading = "0.8"
+
+# サウンド: Windows Core Audio API（マスターボリューム / アプリ別音量）
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_System_Com", "Win32_System_Threading"] }

@@ -6,6 +6,7 @@ import {
   vcSetReadonly,
   type VideoConfigInfo,
 } from "../lib/api";
+import { navigateToSources } from "../lib/nav";
 
 // research/videoconfig-keys.md の項目表に基づくメタ情報。
 // キーは videoconfig.txt 内の表記（"setting." 付き）。
@@ -412,6 +413,16 @@ export default function SettingsPage() {
                     }
                   >
                     推奨値 {m.recommended} をセット
+                  </button>
+                )}
+                {m.recommended !== undefined && (
+                  <button
+                    className="link-button"
+                    onClick={() =>
+                      navigateToSources(`vc-${m.key.replace("setting.", "")}`)
+                    }
+                  >
+                    出典を見る
                   </button>
                 )}
               </div>

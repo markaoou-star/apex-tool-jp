@@ -13,14 +13,28 @@ body {
   color: #e8e9ec;
 }
 
+/* レイアウト: サイドバーは画面に固定し、メイン側だけがスクロールする。
+   どのスクロール位置からでもタブに触れるようにするための構造。 */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+}
+
 .app {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
 }
 
 .sidebar {
   width: 220px;
   flex-shrink: 0;
+  height: 100vh;
+  overflow-y: auto;
   background: #1e2026;
   border-right: 1px solid #2c2e36;
   padding: 16px 12px;
@@ -67,8 +81,32 @@ body {
 
 .main {
   flex: 1;
+  min-width: 0;
+  height: 100vh;
   padding: 24px 28px;
   overflow-y: auto;
+}
+
+/* 狭い幅ではサイドバーを細くして本文の表示領域を確保する */
+@media (max-width: 720px) {
+  .sidebar {
+    width: 148px;
+    padding: 12px 8px;
+  }
+
+  .logo {
+    font-size: 15px;
+    margin: 4px 4px 12px;
+  }
+
+  .nav-item {
+    padding: 8px;
+    font-size: 13px;
+  }
+
+  .main {
+    padding: 16px;
+  }
 }
 
 .page h2 {
@@ -371,4 +409,52 @@ td {
   border-bottom: 1px solid #2c2e36;
   padding: 6px 10px;
   text-align: left;
+}
+
+/* 根拠・出典ページ */
+.source-entry {
+  border: 1px solid #2c2e36;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  scroll-margin-top: 12px;
+}
+
+.source-entry.source-highlight {
+  border-color: #cd3333;
+  background: #26202a;
+}
+
+.source-list {
+  margin: 6px 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: #c9ccd4;
+}
+
+.source-url {
+  display: block;
+  font-size: 11px;
+  color: #7fa6d9;
+  word-break: break-all;
+  user-select: text;
+}
+
+.badge-warn {
+  margin-left: 8px;
+  font-size: 11px;
+  color: #ffb84d;
+  border: 1px solid #ffb84d;
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  color: #7fa6d9;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0;
+  text-decoration: underline;
 }

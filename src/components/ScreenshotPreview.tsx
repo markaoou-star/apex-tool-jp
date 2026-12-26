@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+// デフォルト画像: EA 公式ページで公開されている Apex の試合中スクリーンショット。
+// 出典と取得日は research/preview-sample-source.md に記録。
+import defaultShotUrl from "../assets/apex-official-wildcard.jpg";
 
 interface Props {
   /** デジタルバイブランス 0〜100（50 が中立） */
@@ -9,61 +12,6 @@ interface Props {
 
 const MAX_W = 1100;
 const MAX_H = 700;
-
-/** 試作用のサンプル画像（色バランスが分かる合成シーン）を生成する */
-function makeSampleCanvas(): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = 960;
-  c.height = 540;
-  const x = c.getContext("2d")!;
-  // 空
-  const sky = x.createLinearGradient(0, 0, 0, 340);
-  sky.addColorStop(0, "#2e6bc4");
-  sky.addColorStop(1, "#a8c8ec");
-  x.fillStyle = sky;
-  x.fillRect(0, 0, 960, 340);
-  // 太陽
-  x.fillStyle = "#ffd94d";
-  x.beginPath();
-  x.arc(800, 90, 46, 0, Math.PI * 2);
-  x.fill();
-  // 遠山
-  x.fillStyle = "#5b7fa6";
-  x.beginPath();
-  x.moveTo(0, 340);
-  x.lineTo(220, 180);
-  x.lineTo(430, 340);
-  x.closePath();
-  x.fill();
-  x.fillStyle = "#47688c";
-  x.beginPath();
-  x.moveTo(300, 340);
-  x.lineTo(560, 150);
-  x.lineTo(820, 340);
-  x.closePath();
-  x.fill();
-  // 地面
-  const gnd = x.createLinearGradient(0, 340, 0, 460);
-  gnd.addColorStop(0, "#4d8f3a");
-  gnd.addColorStop(1, "#2f6123");
-  x.fillStyle = gnd;
-  x.fillRect(0, 340, 960, 120);
-  // 建物っぽいブロック（グレー階調の確認用）
-  x.fillStyle = "#8a8f98";
-  x.fillRect(90, 260, 90, 90);
-  x.fillStyle = "#5c6067";
-  x.fillRect(200, 285, 60, 65);
-  x.fillStyle = "#c23b2e";
-  x.fillRect(700, 290, 70, 60);
-  // カラーバー
-  const colors = ["#ffffff", "#c0c0c0", "#808080", "#404040", "#000000", "#ff0000", "#00c800", "#0040ff", "#ffe600", "#00c8c8", "#c800c8"];
-  const bw = 960 / colors.length;
-  colors.forEach((col, i) => {
-    x.fillStyle = col;
-    x.fillRect(i * bw, 460, bw + 1, 80);
-  });
-  return c;
-}
 
 /** バイブランス（彩度近似）と Gamma を ImageData に適用する */
 function applyEffect(src: ImageData, vibrance: number, gamma: number): ImageData {
@@ -113,8 +61,16 @@ export default function ScreenshotPreview({ vibrance, gamma }: Props) {
     setSourceName(name);
   };
 
+  const loadDefault = () => {
+    const img = new Image();
+    img.onload = () =>
+      loadSourceCanvas(img, "同梱サンプル（Apex 公式スクリーンショット）");
+    img.src = defaultShotUrl;
+  };
+
   useEffect(() => {
-    loadSourceCanvas(makeSampleCanvas(), "サンプル画像（自動生成）");
+    loadDefault();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -156,11 +112,7 @@ export default function ScreenshotPreview({ vibrance, gamma }: Props) {
             onChange={(e) => onFile(e.target.files?.[0])}
           />
         </label>
-        <button
-          onClick={() => loadSourceCanvas(makeSampleCanvas(), "サンプル画像（自動生成）")}
-        >
-          サンプル画像に戻す
-        </button>
+        <button onClick={loadDefault}>同梱サンプルに戻す</button>
         <span className="desc">{sourceName}</span>
       </div>
       <div className="preview-pair">

@@ -1,17 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import LaunchOptionsPage from "./pages/LaunchOptionsPage";
 import ColorPage from "./pages/ColorPage";
 import SettingsPage from "./pages/SettingsPage";
 import TrackerPage from "./pages/TrackerPage";
 import R5Page from "./pages/R5Page";
 import AlgsPage from "./pages/AlgsPage";
+import SourcesPage from "./pages/SourcesPage";
 
-type TabId = "launch" | "color" | "settings" | "tracker" | "r5" | "algs";
+type TabId = "launch" | "color" | "settings" | "sources" | "tracker" | "r5" | "algs";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "launch", label: "起動オプション" },
   { id: "color", label: "色調" },
   { id: "settings", label: "設定（videoconfig）" },
+  { id: "sources", label: "根拠・出典" },
   { id: "tracker", label: "戦績" },
   { id: "r5", label: "R5" },
   { id: "algs", label: "ALGS" },
@@ -19,6 +21,13 @@ const TABS: { id: TabId; label: string }[] = [
 
 export default function App() {
   const [tab, setTab] = useState<TabId>("launch");
+
+  // 設定画面の「出典を見る」から飛んでくる遷移イベント
+  useEffect(() => {
+    const handler = () => setTab("sources");
+    window.addEventListener("apex-goto-sources", handler);
+    return () => window.removeEventListener("apex-goto-sources", handler);
+  }, []);
 
   return (
     <div className="app">
@@ -36,7 +45,7 @@ export default function App() {
           ))}
         </nav>
         <p className="sidebar-note">
-          v0.4.0: 起動オプション（カタログ＋ビルダー付き）＋色調＋videoconfig編集が実働。他の機能は順次追加予定です。
+          v0.5.0: 起動オプション（カタログ＋ビルダー付き）＋色調（スクショプレビュー付き）＋videoconfig編集が実働。推奨値の根拠は「根拠・出典」タブにまとめています。他の機能は順次追加予定です。
           書き込みはすべてバックアップ付き。本家 Apex フォルダへの書き込みは行いません。
         </p>
       </aside>
@@ -44,6 +53,7 @@ export default function App() {
         {tab === "launch" && <LaunchOptionsPage />}
         {tab === "color" && <ColorPage />}
         {tab === "settings" && <SettingsPage />}
+        {tab === "sources" && <SourcesPage />}
         {tab === "tracker" && <TrackerPage />}
         {tab === "r5" && <R5Page />}
         {tab === "algs" && <AlgsPage />}
