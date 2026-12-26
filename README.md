@@ -5,7 +5,7 @@ Apex Legends 向けの日本語デスクトップツール（Tauri 2 + React + T
 
 - アプリ名: ApexToolJP / 識別子: `jp.muse.apextool`
 - 対象 OS: Windows 10 / 11
-- **v0.2.0 は「起動オプション」「色調」が実働**し、他の機能は順次アップデートで追加していきます。
+- **v0.3.0 は「起動オプション」「色調」「設定（videoconfig）」が実働**し、他の機能は順次アップデートで追加していきます。
 
 ## 機能一覧
 
@@ -13,7 +13,7 @@ Apex Legends 向けの日本語デスクトップツール（Tauri 2 + React + T
 | --- | --- |
 | 起動オプション（Steam localconfig.vdf の読み書き・プリセット・バックアップ復元） | **搭載（v0.1.0・実働）** |
 | 色調（デジタルバイブランス / Gamma） | **搭載（v0.2.0・実働。NVAPI + ガンマランプで即時反映）** |
-| 設定（videoconfig.txt 編集・読み取り専用管理） | 今後追加予定（モジュール骨格あり） |
+| 設定（videoconfig.txt 編集・読み取り専用管理） | **搭載（v0.3.0・実働）** |
 | 戦績トラッカー（ALS API + SQLite） | 今後追加予定（モジュール骨格あり） |
 | R5（R5Reloaded 用 cfg 書き込み、本家フォルダへの書き込みガード付き） | 今後追加予定（モジュール骨格あり） |
 | ALGS データ | 今後追加予定 |
@@ -32,6 +32,12 @@ Apex Legends 向けの日本語デスクトップツール（Tauri 2 + React + T
 - 使うかどうかは任意です。スライダーを動かすと即時適用（`color_apply` コマンド）され、初回適用時に元の値を `%APPDATA%\ApexToolJP\color.json` に保存し、「元に戻す」操作とアプリ終了時に自動復元します。
 - 実装（v0.2.0）: デジタルバイブランスは `nvapi64.dll` を動的ロードし、`NvAPI_NVIDIA_GetDVCInfoEx` / `SetDVCLevelEx` で先頭の NVIDIA ディスプレイへ適用します（レベル範囲はデバイス値で 0〜100% に換算）。Gamma は Win32 の `SetDeviceGammaRamp` でプライマリディスプレイのガンマランプを書き換えます。元の DVC 生レベルとガンマランプは初回適用時にそのまま保存され、復元時は正確に書き戻されます。
 - NVAPI が使えない環境（非 NVIDIA 等）では、色調の適用はエラーになります（アプリ自体は動作します）。
+
+### 設定（videoconfig.txt 編集、v0.3.0）
+
+- 対象は `%USERPROFILE%\Saved Games\Respawn\Apex\local\videoconfig.txt`。項目ごとに現在値・効果・リスクを表示し、安全な項目（particle 系、ragdoll、gib、shadow 系、csm、ssao、volumetric、mat_picmip、LOD 等）は画面から編集できます。ファイル内に無い項目は VideoConfig ブロックへ自動で追記されます。
+- `stream_memory` と解像度系（`defaultres` 等）、`gamma`、`configversion` 等は「触らない」分類として**表示のみ（ロック理由を明記）**にしています。項目の根拠は `research/videoconfig-keys.md` の表です。なおガイド等で言われる `ssao_quality` は実在せず、正しくは `ssao_enabled` です。
+- 書き込み前には必ず `videoconfig.txt.bak-YYYYMMDD-HHMMSS` のバックアップを作成します。読み取り専用の付け外しも画面から行えます（編集後は読み取り専用にしないとゲーム起動時に上書きされて戻る場合があります）。
 
 #### 設計メモ: Apex を起動したまま調整するための小型パネル
 
@@ -63,7 +69,7 @@ npm run tauri dev
 ```powershell
 npm install
 npm run tauri build
-# 生成物: src-tauri\target\release\bundle\nsis\ApexToolJP_0.2.0_x64-setup.exe
+# 生成物: src-tauri\target\release\bundle\nsis\ApexToolJP_0.3.0_x64-setup.exe
 ```
 
 ### GitHub Actions で作る
@@ -85,7 +91,7 @@ apex-tool-ja/
 │  └─ pages/
 │     ├─ LaunchOptionsPage.tsx # 起動オプション（v0.1.0 実働）
 │     ├─ ColorPage.tsx         # 色調（スライダー即時適用・実働）
-│     ├─ SettingsPage.tsx      # 設定（videoconfig）※プレースホルダ
+│     ├─ SettingsPage.tsx      # 設定（videoconfig）※実働
 │     ├─ TrackerPage.tsx       # 戦績 ※プレースホルダ
 │     ├─ R5Page.tsx            # R5 ※プレースホルダ
 │     └─ AlgsPage.tsx          # ALGS ※プレースホルダ

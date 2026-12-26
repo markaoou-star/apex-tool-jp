@@ -1,6 +1,6 @@
 [package]
 name = "apex-tool-jp"
-version = "0.2.0"
+version = "0.3.0"
 description = "Apex Legends 向け日本語デスクトップツール（videoconfig編集・起動オプション・戦績トラッカー・R5・ALGS）"
 edition = "2021"
 

@@ -55,7 +55,9 @@ fn parse_settings(content: &str) -> BTreeMap<String, String> {
     map
 }
 
-/// 既存行の値を差し替えた新しい内容を返す（キーが無い行はそのまま保持）
+/// 既存行の値を差し替えた新しい内容を返す。
+/// ファイル内に存在しないキーは、"VideoConfig" ブロックの閉じ括弧の直前へ
+/// `\t"setting.xxx"\t\t"value"` 形式で追記する。
 fn apply_patch(content: &str, patch: &BTreeMap<String, String>) -> String {
     let mut rest: BTreeMap<String, String> = patch.clone();
     let mut out: Vec<String> = Vec::new();
@@ -73,8 +75,21 @@ fn apply_patch(content: &str, patch: &BTreeMap<String, String>) -> String {
         }
         out.push(line.to_string());
     }
-    // TODO: ファイル内に存在しないキーを "VideoConfig" ブロックへ追記する処理
-    let _ = &rest;
+    if !rest.is_empty() {
+        let additions: Vec<String> = rest
+            .iter()
+            .map(|(k, v)| format!("\t\"{k}\"\t\t\"{v}\""))
+            .collect();
+        // 最後の単独 "}" 行（ブロック終端）の直前に差し込む。無ければ末尾へ追加。
+        match out.iter().rposition(|l| l.trim() == "}") {
+            Some(pos) => {
+                for (i, line) in additions.into_iter().enumerate() {
+                    out.insert(pos + i, line);
+                }
+            }
+            None => out.extend(additions),
+        }
+    }
     let mut s = out.join("\n");
     s.push('\n');
     s
