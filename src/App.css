@@ -214,6 +214,49 @@ button.primary:disabled {
   word-break: break-all;
 }
 
+.builder-group {
+  margin: 18px 0 8px;
+  font-size: 13px;
+  color: #c9ccd4;
+}
+
+.builder-item {
+  border: 1px solid #2c2e36;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+  max-width: 860px;
+}
+
+.builder-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.builder-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.builder-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #cd3333;
+}
+
+.builder-desc {
+  margin: 6px 0 0;
+}
+
+.builder-numrow {
+  margin: 8px 0 2px;
+}
+
 .slider-block {
   margin: 20px 0;
   max-width: 520px;

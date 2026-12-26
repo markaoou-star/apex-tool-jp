@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   steamApplyPreset,
   steamDeletePreset,
@@ -11,6 +11,15 @@ import {
   type BackupInfo,
   type Preset,
 } from "../lib/api";
+import {
+  LAUNCH_CATALOG,
+  buildLaunchOptions,
+  fovSliderEquivalent,
+  parseLaunchOptions,
+  type BuilderState,
+} from "../lib/launchCatalog";
+
+const GROUPS = ["起動・基本", "数値指定", "視認性・負荷軽減"];
 
 export default function LaunchOptionsPage() {
   const [configPath, setConfigPath] = useState("");
@@ -51,6 +60,37 @@ export default function LaunchOptionsPage() {
     }
   };
 
+  // ---------- ビルダー（文字列と双方向同期） ----------
+  const builder = useMemo(() => parseLaunchOptions(draft), [draft]);
+
+  const applyBuilder = (next: BuilderState) => {
+    setDraft(buildLaunchOptions(next));
+  };
+
+  const toggleSwitch = (code: string, on: boolean) => {
+    applyBuilder({ ...builder, switches: { ...builder.switches, [code]: on } });
+  };
+
+  const setNumberEnabled = (code: string, on: boolean, defaultValue?: number) => {
+    const numbers = { ...builder.numbers };
+    if (on && (numbers[code] === undefined || numbers[code] === "")) {
+      numbers[code] = defaultValue !== undefined ? String(defaultValue) : "";
+    }
+    applyBuilder({
+      ...builder,
+      numbersEnabled: { ...builder.numbersEnabled, [code]: on },
+      numbers,
+    });
+  };
+
+  const setNumberValue = (code: string, value: string) => {
+    applyBuilder({
+      ...builder,
+      numbersEnabled: { ...builder.numbersEnabled, [code]: true },
+      numbers: { ...builder.numbers, [code]: value },
+    });
+  };
+
   return (
     <div className="page">
       <h2>起動オプション</h2>
@@ -63,6 +103,82 @@ export default function LaunchOptionsPage() {
 
       <h3>現在の起動オプション</h3>
       <pre className="current-box">{current ?? "（未設定）"}</pre>
+
+      <h3>ビルダー（選ぶだけで文字列を作れます）</h3>
+      <p className="desc">
+        項目を選ぶと下の編集欄の文字列が自動で組み立てられます。編集欄を手で書き換えると、
+        ビルダー側にも可能な範囲で反映されます。カタログに無いコードは消えずに末尾へ保持されます。
+      </p>
+      {GROUPS.map((group) => (
+        <div key={group}>
+          <h4 className="builder-group">{group}</h4>
+          {LAUNCH_CATALOG.filter((i) => i.group === group).map((item) => {
+            const isNumber = item.kind === "number";
+            const enabled = isNumber
+              ? !!builder.numbersEnabled[item.code]
+              : !!builder.switches[item.code];
+            const numVal = builder.numbers[item.code] ?? "";
+            const numParsed = Number(numVal);
+            return (
+              <div key={item.code} className="builder-item">
+                <div className="builder-head">
+                  <label className="builder-check">
+                    <input
+                      type="checkbox"
+                      checked={enabled}
+                      onChange={(e) => {
+                        if (isNumber) {
+                          setNumberEnabled(item.code, e.target.checked, item.defaultValue);
+                        } else {
+                          toggleSwitch(item.code, e.target.checked);
+                        }
+                      }}
+                    />
+                    <strong>{item.name}</strong>
+                  </label>
+                  <code className="vc-key">
+                    {item.code}
+                    {item.emitValue !== undefined ? ` ${item.emitValue}` : ""}
+                  </code>
+                  {!item.verified && <span className="badge">効果は未確認あり</span>}
+                </div>
+                <p className="desc builder-desc">{item.description}</p>
+                {isNumber && (
+                  <div className="row builder-numrow">
+                    <input
+                      type="number"
+                      className="vc-input"
+                      min={item.min}
+                      max={item.max}
+                      step={item.step}
+                      value={numVal}
+                      disabled={!enabled}
+                      onChange={(e) => setNumberValue(item.code, e.target.value)}
+                    />
+                    <span className="desc">
+                      {item.unit}（範囲 {item.min}〜{item.max}）
+                    </span>
+                    {item.code === "+cl_fovScale" &&
+                      enabled &&
+                      numVal !== "" &&
+                      !Number.isNaN(numParsed) && (
+                        <span className="desc">
+                          → ゲーム内スライダー換算 FOV 約 {fovSliderEquivalent(numParsed)}
+                        </span>
+                      )}
+                  </div>
+                )}
+                {item.effectNote && <p className="desc builder-desc">※ {item.effectNote}</p>}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      {builder.extras.length > 0 && (
+        <p className="desc">
+          カタログ外のコード（そのまま保持されます）: <code>{builder.extras.join(" ")}</code>
+        </p>
+      )}
 
       <h3>編集して適用</h3>
       <textarea

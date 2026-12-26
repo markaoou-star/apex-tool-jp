@@ -5,13 +5,13 @@ Apex Legends 向けの日本語デスクトップツール（Tauri 2 + React + T
 
 - アプリ名: ApexToolJP / 識別子: `jp.muse.apextool`
 - 対象 OS: Windows 10 / 11
-- **v0.3.0 は「起動オプション」「色調」「設定（videoconfig）」が実働**し、他の機能は順次アップデートで追加していきます。
+- **v0.4.0 は「起動オプション（カタログ＋ビルダー付き）」「色調」「設定（videoconfig）」が実働**し、他の機能は順次アップデートで追加していきます。
 
 ## 機能一覧
 
 | 機能 | 状態 |
 | --- | --- |
-| 起動オプション（Steam localconfig.vdf の読み書き・プリセット・バックアップ復元） | **搭載（v0.1.0・実働）** |
+| 起動オプション（Steam localconfig.vdf の読み書き・プリセット・バックアップ復元） | **搭載（v0.1.0・実働。v0.4.0 でカタログ＋ビルダー追加）** |
 | 色調（デジタルバイブランス / Gamma） | **搭載（v0.2.0・実働。NVAPI + ガンマランプで即時反映）** |
 | 設定（videoconfig.txt 編集・読み取り専用管理） | **搭載（v0.3.0・実働）** |
 | 戦績トラッカー（ALS API + SQLite） | 今後追加予定（モジュール骨格あり） |
@@ -26,6 +26,7 @@ Apex Legends 向けの日本語デスクトップツール（Tauri 2 + React + T
   - 「現行設定」: `+cl_ragdoll_collide 0 -nojoy r_shadowrendertotexture 0 -preload +cl_fovScale 1.70 +fps_max 180`
   - 「現行＋視認性系」: 現行設定に視認性系10項目（`-novid`、`+viewmodelShake 0`、`+hud_setting_adsDof 0`、`+dof_enable 0`、`+mat_screen_blur_enabled 0`、`+mat_motion_blur_percent_of_screen_max 0`、`+mat_vignette_enable 0`、`+noise_filter_scale 0`、`+cl_muzzleflash_dlight_st 0`、`+cl_new_impact_effects 0`）を足した結合版
 - 注意: Steam が起動中だと、Steam 終了時に localconfig.vdf が上書きされて変更が戻る場合があります。適用は Steam を終了した状態で行うのが確実です。
+- **ビルダー（v0.4.0）**: 主要な起動オプションをカタログ化し（`src/data/launch_options.json`）、チェックボックスと数値入力で選ぶだけで文字列を組み立てられます。各コードには「何がどうなるか」の説明と、数値項目には「値を変えるとどれだけ変化するか」を常時表示します。手打ち編集とビルダーは双方向に同期し、カタログに無いコードは消さずに末尾へ保持されます。数値効果の根拠と未確認事項は `research/launch-options-catalog.md` にまとめています。
 
 ### 色調（デジタルバイブランス / Gamma）
 
