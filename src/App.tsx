@@ -36,7 +36,7 @@ export default function App() {
           ))}
         </nav>
         <p className="sidebar-note">
-          v0.1.0: 起動オプション機能を搭載。他の機能は順次追加予定です。
+          v0.2.0: 起動オプション＋色調（NVAPI / ガンマランプ）が実働。他の機能は順次追加予定です。
           書き込みはすべてバックアップ付き。本家 Apex フォルダへの書き込みは行いません。
         </p>
       </aside>

@@ -1,6 +1,6 @@
 [package]
 name = "apex-tool-jp"
-version = "0.1.0"
+version = "0.2.0"
 description = "Apex Legends 向け日本語デスクトップツール（videoconfig編集・起動オプション・戦績トラッカー・R5・ALGS）"
 edition = "2021"
 
@@ -21,3 +21,9 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 rusqlite = { version = "0.32", features = ["bundled"] }
 chrono = "0.4"
 dirs = "5"
+# 色調: nvapi64.dll の動的ロード用
+libloading = "0.8"
+
+[target.'cfg(windows)'.dependencies]
+# 色調: ガンマランプ操作（GetDeviceGammaRamp / SetDeviceGammaRamp）
+windows = { version = "0.58", features = ["Win32_Foundation", "Win32_Graphics_Gdi"] }

@@ -39,10 +39,11 @@ export default function ColorPage() {
         デジタルバイブランスと Gamma を調整します。スライダーを動かすと即時適用されます。
         調整するかは任意です。「元に戻す」かアプリ終了時に、元の値へ自動で復元されます。
       </p>
-      {state?.stub_mode && (
+      {state && !state.nvapi_available && (
         <div className="placeholder">
-          現在は枠組みのみの実装です（NVAPI への実接続は今後のアップデートで対応）。
-          スライダーの値の保存・復元の流れは動作しますが、実画面の色はまだ変わりません。
+          NVAPI が利用できないため、色調の適用はできません（NVIDIA GPU
+          とドライバが必要です）。デジタルバイブランスは NVAPI
+          経由、Gamma はガンマランプ経由で実画面へ即時反映されます。
         </div>
       )}
 

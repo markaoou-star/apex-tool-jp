@@ -5,14 +5,14 @@ Apex Legends 向けの日本語デスクトップツール（Tauri 2 + React + T
 
 - アプリ名: ApexToolJP / 識別子: `jp.muse.apextool`
 - 対象 OS: Windows 10 / 11
-- **v0.1.0 は「起動オプション機能」のみが実働**し、他の機能は順次アップデートで追加していきます。
+- **v0.2.0 は「起動オプション」「色調」が実働**し、他の機能は順次アップデートで追加していきます。
 
 ## 機能一覧
 
 | 機能 | 状態 |
 | --- | --- |
 | 起動オプション（Steam localconfig.vdf の読み書き・プリセット・バックアップ復元） | **搭載（v0.1.0・実働）** |
-| 色調（デジタルバイブランス / Gamma） | 搭載（任意で使用。モジュールと画面の枠まで実装、NVAPI 実接続は今後） |
+| 色調（デジタルバイブランス / Gamma） | **搭載（v0.2.0・実働。NVAPI + ガンマランプで即時反映）** |
 | 設定（videoconfig.txt 編集・読み取り専用管理） | 今後追加予定（モジュール骨格あり） |
 | 戦績トラッカー（ALS API + SQLite） | 今後追加予定（モジュール骨格あり） |
 | R5（R5Reloaded 用 cfg 書き込み、本家フォルダへの書き込みガード付き） | 今後追加予定（モジュール骨格あり） |
@@ -29,8 +29,9 @@ Apex Legends 向けの日本語デスクトップツール（Tauri 2 + React + T
 
 ### 色調（デジタルバイブランス / Gamma）
 
-- 使うかどうかは任意です。スライダーを動かすと即時適用（`color_apply` コマンド）される設計で、初回適用時に元の値を `%APPDATA%\ApexToolJP\color.json` に保存し、「元に戻す」操作とアプリ終了時に自動復元します。
-- 実デバイスへの適用は NVAPI 経由を想定しています（デジタルバイブランス = NVAPI の DVC、Gamma = ガンマランプ / NVAPI）。現時点では `src-tauri/src/color.rs` の `nvapi_apply` / `nvapi_get_current` がスタブで、値の保存・復元の流れのみ動作します。
+- 使うかどうかは任意です。スライダーを動かすと即時適用（`color_apply` コマンド）され、初回適用時に元の値を `%APPDATA%\ApexToolJP\color.json` に保存し、「元に戻す」操作とアプリ終了時に自動復元します。
+- 実装（v0.2.0）: デジタルバイブランスは `nvapi64.dll` を動的ロードし、`NvAPI_NVIDIA_GetDVCInfoEx` / `SetDVCLevelEx` で先頭の NVIDIA ディスプレイへ適用します（レベル範囲はデバイス値で 0〜100% に換算）。Gamma は Win32 の `SetDeviceGammaRamp` でプライマリディスプレイのガンマランプを書き換えます。元の DVC 生レベルとガンマランプは初回適用時にそのまま保存され、復元時は正確に書き戻されます。
+- NVAPI が使えない環境（非 NVIDIA 等）では、色調の適用はエラーになります（アプリ自体は動作します）。
 
 #### 設計メモ: Apex を起動したまま調整するための小型パネル
 
@@ -62,7 +63,7 @@ npm run tauri dev
 ```powershell
 npm install
 npm run tauri build
-# 生成物: src-tauri\target\release\bundle\nsis\ApexToolJP_0.1.0_x64-setup.exe
+# 生成物: src-tauri\target\release\bundle\nsis\ApexToolJP_0.2.0_x64-setup.exe
 ```
 
 ### GitHub Actions で作る
@@ -83,7 +84,7 @@ apex-tool-ja/
 │  ├─ lib/api.ts               # Tauri コマンドの型付きラッパー
 │  └─ pages/
 │     ├─ LaunchOptionsPage.tsx # 起動オプション（v0.1.0 実働）
-│     ├─ ColorPage.tsx         # 色調（スライダー即時適用の枠）
+│     ├─ ColorPage.tsx         # 色調（スライダー即時適用・実働）
 │     ├─ SettingsPage.tsx      # 設定（videoconfig）※プレースホルダ
 │     ├─ TrackerPage.tsx       # 戦績 ※プレースホルダ
 │     ├─ R5Page.tsx            # R5 ※プレースホルダ
@@ -94,7 +95,7 @@ apex-tool-ja/
 │  └─ src/
 │     ├─ lib.rs                # コマンド登録 + 終了時の色調復元フック
 │     ├─ steam.rs              # 起動オプション読み書き・プリセット・バックアップ
-│     ├─ color.rs              # 色調（NVAPI はスタブ、保存・復元は実装済み）
+│     ├─ color.rs              # 色調（NVAPI DVC + ガンマランプで実適用、保存・復元あり）
 │     ├─ videoconfig.rs        # videoconfig 読み書き・バックアップ・読み取り専用管理
 │     ├─ tracker.rs            # ALS API クライアント + SQLite 保存
 │     └─ r5.rs                 # R5 cfg 書き込み + 本家 Apex フォルダ書き込み拒否ガード
