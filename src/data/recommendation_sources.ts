@@ -385,14 +385,6 @@ export const SOURCE_SECTIONS: SourceSection[] = [
         note: "アプリのスライダー範囲（0〜100）も同パネル準拠。",
       },
       {
-        id: "other-test-tone",
-        item: "サウンドのテスト音声レベル",
-        recommendation: "ピンクノイズを RMS -14 dBFS に正規化（約 -14 LUFS 相当の近似）",
-        sources: [],
-        note: "LUFS はラウドネス規格（ITU-R BS.1770）の単位で、本アプリのテスト音声は RMS 基準の近似。正規化の実測値（RMS -14.000 dBFS / ピーク 0.841）は生成時に計測した。",
-        unconfirmed: true,
-      },
-      {
         id: "other-nvapi-dvc",
         item: "色調 NVAPI（DVC）の関数 ID・構造体",
         recommendation: "—",

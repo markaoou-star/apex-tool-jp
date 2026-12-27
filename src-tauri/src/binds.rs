@@ -69,7 +69,8 @@ fn kind_prefix(kind: &str) -> Result<&'static str, String> {
 
 /// 1行がバインド行なら BindEntry を返す。
 /// 形式: `bind_US_standard "KEY" "cmd1; cmd2" SLOT [// コメント]`
-fn parse_bind_line(line: &str, line_index: usize) -> Option<BindEntry> {
+/// （r5.rs の設定同期でも使うため pub(crate)）
+pub(crate) fn parse_bind_line(line: &str, line_index: usize) -> Option<BindEntry> {
     let t = line.trim_start();
     // bind_held_ を先に判定する（bind_US_standard の前方一致と取り違えないため）
     let (kind, rest) = if let Some(r) = t.strip_prefix(KIND_HELD) {

@@ -1,7 +1,6 @@
-#[cfg(windows)]
-mod audio;
 mod binds;
 mod color;
+mod gamevolume;
 mod r5;
 mod steam;
 mod tracker;
@@ -42,19 +41,21 @@ pub fn run() {
             color::color_get_state,
             color::color_apply,
             color::color_restore_original,
-            // サウンド（Core Audio: マスターボリューム / Apex アプリ別音量、Windows のみ）
-            audio::audio_get_state,
-            audio::audio_set_master_volume,
-            audio::audio_set_apex_volume,
+            // ゲーム内音量（profile.cfg / settings.cfg のファイル編集）
+            gamevolume::gv_get_state,
+            gamevolume::gv_set_volumes,
             // 戦績トラッカー — 今後追加予定
             tracker::tracker_db_path,
             tracker::tracker_fetch_snapshot,
             tracker::tracker_list_snapshots,
-            // R5Reloaded — 今後追加予定
+            // R5Reloaded cfg 書き込み
             r5::r5_check_install,
             r5::r5_list_cfg,
             r5::r5_read_cfg,
             r5::r5_write_cfg,
+            // 設定同期（本家 Apex ⇔ R5Reloaded）
+            r5::sync_get_state,
+            r5::sync_apply,
             // TODO: ALGS データ取得コマンド（als.rs として分離予定）
         ])
         .build(tauri::generate_context!())

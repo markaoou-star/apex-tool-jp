@@ -46,7 +46,7 @@
   },
   "identifier": "jp.muse.apextool",
   "productName": "ApexToolJP",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJGQTFCMTU1Q0IwRDg2MEIKUldRTGhnM0xWYkdoTHlxbTZ1Q3kxdmg4UWRWdTFFREtFM0dsUUV2azRaNlJNWDRydnE1Z0ozTzQK",

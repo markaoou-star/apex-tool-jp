@@ -1,151 +1,197 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  audioGetState,
-  audioSetApexVolume,
-  audioSetMasterVolume,
-  type AudioState,
+  gvGetState,
+  gvSetVolumes,
+  type GameVolumeState,
 } from "../lib/api";
-import testToneUrl from "../assets/test-tone.wav";
+
+const FILE_LABEL: Record<string, string> = {
+  profile: "profile.cfg",
+  settings: "settings.cfg",
+};
 
 export default function SoundPage() {
-  const [state, setState] = useState<AudioState | null>(null);
-  const [master, setMaster] = useState(50);
-  const [apex, setApex] = useState(50);
+  const [target, setTarget] = useState("apex");
+  const [state, setState] = useState<GameVolumeState | null>(null);
+  const [pct, setPct] = useState<Record<string, number>>({});
+  const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const [playing, setPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const sync = (s: AudioState) => {
+  const applyState = (s: GameVolumeState) => {
     setState(s);
-    if (s.master_volume !== null) setMaster(Math.round(s.master_volume * 100));
-    if (s.apex_volume !== null) setApex(Math.round(s.apex_volume * 100));
+    const init: Record<string, number> = {};
+    for (const e of s.entries) {
+      if (e.value !== null) init[e.key] = Math.round(e.value * 100);
+    }
+    setPct(init);
+  };
+
+  const load = async (t: string) => {
+    setError("");
+    try {
+      applyState(await gvGetState(t));
+    } catch (e) {
+      setError(String(e));
+    }
   };
 
   useEffect(() => {
-    audioGetState()
-      .then(sync)
-      .catch((e) => setError(String(e)));
-    return () => {
-      audioRef.current?.pause();
-      audioRef.current = null;
-    };
-  }, []);
+    void load(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
 
-  const applyMaster = async (pct: number) => {
+  const visible = state?.entries.filter((e) => e.value !== null) ?? [];
+
+  const save = async () => {
+    if (!state) return;
     setError("");
+    setStatus("");
+    if (
+      state.game_running &&
+      !window.confirm(
+        "Apex / R5 が起動中です。起動中に書き換えると、ゲーム終了時に上書きされて消える可能性があります。\nそれでも保存しますか？",
+      )
+    ) {
+      return;
+    }
+    const values: Record<string, number> = {};
+    for (const e of visible) {
+      values[e.key] = (pct[e.key] ?? 0) / 100;
+    }
     try {
-      sync(await audioSetMasterVolume(pct / 100));
+      let result;
+      try {
+        result = await gvSetVolumes(target, values, false);
+      } catch (e) {
+        const msg = String(e);
+        if (!msg.includes("READONLY:")) throw e;
+        const ok = window.confirm(
+          "対象ファイルが読み取り専用になっています。\n読み取り専用を一時的に解除して書き込みますか？\n（書き込み後は読み取り専用を元の状態に戻すので、コンフィグ保護は崩れません）",
+        );
+        if (!ok) {
+          setStatus("保存をキャンセルしました。");
+          return;
+        }
+        result = await gvSetVolumes(target, values, true);
+      }
+      applyState(result.state);
+      const parts: string[] = [];
+      parts.push(
+        result.changed_keys.length > 0
+          ? `${result.changed_keys.length} 件の音量を保存しました（${result.changed_keys.join(", ")}）。`
+          : "変更はありませんでした。",
+      );
+      if (result.backups.length > 0) {
+        parts.push(`バックアップ: ${result.backups.join(" ／ ")}`);
+      }
+      if (result.skipped_keys.length > 0) {
+        parts.push(
+          `ファイル内にキーが無かったため対象外: ${result.skipped_keys.join(", ")}`,
+        );
+      }
+      setStatus(parts.join("\n"));
     } catch (e) {
-      setError(String(e));
-    }
-  };
-
-  const applyApex = async (pct: number) => {
-    setError("");
-    try {
-      sync(await audioSetApexVolume(pct / 100));
-    } catch (e) {
-      setError(String(e));
-    }
-  };
-
-  const toggleTestTone = () => {
-    if (!audioRef.current) {
-      const el = new Audio(testToneUrl);
-      el.loop = true;
-      audioRef.current = el;
-    }
-    const el = audioRef.current;
-    if (playing) {
-      el.pause();
-      setPlaying(false);
-    } else {
-      el.play()
-        .then(() => setPlaying(true))
-        .catch((e) => setError(String(e)));
+      setError(String(e).replace("READONLY: ", ""));
     }
   };
 
   return (
     <div className="page">
-      <h2>サウンド</h2>
+      <h2>サウンド（ゲーム内音量）</h2>
       <p className="desc">
-        システム全体のマスターボリュームと、Apex のアプリ別音量を調整します。
-        テスト音声を鳴らしながら、Apex 内の音（射撃場の銃声や足音など）と
-        聞き比べて音量を合わせるのに使ってください。
+        Apex のゲーム内音量を、設定ファイル（profile.cfg / settings.cfg）から
+        直接書き換えます。コンフィグ保護のためにファイルを読み取り専用にして
+        いると、ゲーム内で変えた音量は次回起動時にリセットされてしまいますが、
+        ファイル側の値を書き換えれば保護したまま音量だけ変えられます。
+        マスター音量は Apex 側にキーが無く Windows のアプリ別音量と連動して
+        いるため、この画面の対象外です。
       </p>
-
-      <div className="slider-block">
-        <label>
-          マスターボリューム: <strong>{master}</strong>（0〜100）
-          {state?.master_muted && <span className="badge">ミュート中</span>}
-        </label>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={1}
-          value={master}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            setMaster(v);
-            void applyMaster(v);
-          }}
-        />
+      <div className="placeholder">
+        注意：
+        <ul>
+          <li>変更は <strong>ゲームを閉じた状態</strong> で行ってください（起動中だと終了時にゲーム側が上書きする可能性があります）。</li>
+          <li>読み取り専用のファイルは、確認のうえ一時的に解除して書き込み、<strong>保存後に読み取り専用を元の状態に戻します</strong>（コンフィグ保護は崩れません）。</li>
+          <li>書き込み前には必ずバックアップを作成します。</li>
+          <li>ファイル内に存在しないキーは表示されません（追加もされません）。</li>
+        </ul>
       </div>
 
-      <h3>Apex の音量</h3>
-      {state && !state.apex_found && (
-        <div className="placeholder">
-          Apex の音量セッションが見つかりません。Apex が起動していないか、
-          まだ音を出していない状態では調整できません。Apex を起動してから
-          「再読み込み」を押してください。
+      <div className="row">
+        <label className="desc">
+          <input
+            type="radio"
+            name="gv-target"
+            checked={target === "apex"}
+            onChange={() => setTarget("apex")}
+          />{" "}
+          本家 Apex
+        </label>
+        <label className="desc">
+          <input
+            type="radio"
+            name="gv-target"
+            checked={target === "r5"}
+            onChange={() => setTarget("r5")}
+          />{" "}
+          R5（Apex_fnf）
+        </label>
+        <button onClick={() => void load(target)}>再読み込み</button>
+      </div>
+
+      {state && (
+        <div className="current-box">
+          profile.cfg: {state.profile_path}
+          {"\n"}　状態: {state.profile_exists ? "あり" : "なし"} ／ 読み取り専用:{" "}
+          {state.profile_readonly ? "ON" : "OFF"}
+          {"\n"}settings.cfg: {state.settings_path}
+          {"\n"}　状態: {state.settings_exists ? "あり" : "なし"} ／ 読み取り専用:{" "}
+          {state.settings_readonly ? "ON" : "OFF"}
         </div>
       )}
-      {state?.apex_found && (
-        <div className="slider-block">
+      {state?.game_running && (
+        <p className="error">
+          Apex / R5 が起動中です。閉じてから変更してください（起動中の書き換えは
+          ゲーム終了時に上書きされる可能性があります）。
+        </p>
+      )}
+
+      {state && visible.length === 0 && (
+        <div className="placeholder">
+          編集できる音量キーが見つかりませんでした。対象のゲームを一度起動すると
+          設定ファイルとキーが作成されます。
+        </div>
+      )}
+
+      {visible.map((e) => (
+        <div className="slider-block" key={e.key}>
           <label>
-            Apex（{state.apex_process_name}）: <strong>{apex}</strong>（0〜100）
+            {e.label}: <strong>{pct[e.key] ?? 0}</strong> %
+            <span className="badge">
+              {FILE_LABEL[e.file] ?? e.file} ／ {e.key}
+            </span>
           </label>
           <input
             type="range"
             min={0}
             max={100}
             step={1}
-            value={apex}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              setApex(v);
-              void applyApex(v);
-            }}
+            value={pct[e.key] ?? 0}
+            onChange={(ev) =>
+              setPct((prev) => ({ ...prev, [e.key]: Number(ev.target.value) }))
+            }
           />
         </div>
+      ))}
+
+      {state && visible.length > 0 && (
+        <div className="row">
+          <button className="primary" onClick={() => void save()}>
+            ファイルへ保存（バックアップ付き）
+          </button>
+        </div>
       )}
-      <div className="row">
-        <button
-          onClick={() =>
-            audioGetState()
-              .then(sync)
-              .catch((e) => setError(String(e)))
-          }
-        >
-          再読み込み
-        </button>
-      </div>
 
-      <h3>テスト音声</h3>
-      <p className="desc">
-        基準レベルのピンクノイズ（RMS -14 dBFS、約 -14 LUFS 相当に正規化したテスト音）を
-        ループ再生します。再生音はこのアプリから出て、マスターボリュームを通ります。
-        Apex の音と交互に聞き比べて、両方のバランスを取ってください。
-      </p>
-      <div className="row">
-        <button className="primary" onClick={toggleTestTone}>
-          {playing ? "テスト音声を停止" : "テスト音声を再生"}
-        </button>
-        {playing && <span className="desc">再生中（ループ）…</span>}
-      </div>
-
+      {status && <p className="status">{status}</p>}
       {error && <p className="error">{error}</p>}
     </div>
   );

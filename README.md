@@ -16,10 +16,10 @@ Apex Legends 向けの日本語デスクトップツール（Tauri 2 + React + T
 | 色調（デジタルバイブランス / Gamma） | **搭載（v0.2.0・実働。NVAPI + ガンマランプで即時反映。v0.5.0 でスクショプレビューのデフォルト画像を Apex 公式スクショに差し替え）** |
 | 設定（videoconfig.txt 編集・読み取り専用管理） | **搭載（v0.3.0・実働）** |
 | 根拠・出典（推奨値すべての出典一覧） | **搭載（v0.5.0）** |
-| サウンド（マスターボリューム / Apex アプリ別音量 / テスト音声） | **搭載（v0.6.0・実働。Core Audio API）** |
+| サウンド（ゲーム内音量のファイル編集） | **搭載（v0.9.0。profile.cfg / settings.cfg の sound_volume_* を直接編集。Windows 音量セクションは v0.9.0 で削除）** |
 | 自動アップデート（GitHub Releases 連携・署名検証付き） | **搭載（v0.7.0）** |
 | 戦績トラッカー（ALS API + SQLite） | 今後追加予定（モジュール骨格あり） |
-| R5（R5Reloaded 用 cfg 書き込み、本家フォルダへの書き込みガード付き） | 今後追加予定（モジュール骨格あり） |
+| R5（本家 Apex ⇔ R5Reloaded 設定同期 / R5Reloaded 用 cfg 書き込み、本家フォルダへの書き込みガード付き） | **設定同期を搭載（v0.9.0）** |
 | ALGS データ | 今後追加予定 |
 
 ### 起動オプション（v0.1.0）
@@ -50,11 +50,18 @@ Apex Legends 向けの日本語デスクトップツール（Tauri 2 + React + T
 
 - アプリが提示する推奨値すべて（videoconfig 推奨値、起動オプションの数値効果、その他の基準値）について、出典名と URL を項目ごとに列挙する専用タブです。出典で値が割れているもの・裏取りできていないものは「未確認」と明示しています。各設定画面の推奨値の横にある「出典を見る」から該当項目へ直接飛べます。調査の原典は `research/videoconfig-keys.md` と `research/launch-options-catalog.md` です。
 
-### サウンド（v0.6.0）
+### サウンド（ゲーム内音量のファイル編集、v0.9.0）
 
-- Windows Core Audio API（windows クレート）で、既定再生デバイスのマスターボリューム取得・設定と、Apex（r5apex.exe / r5apex_dx12.exe）のアプリ別音量セッションの取得・設定を行います。Apex が未起動（または未発音）でセッションが無い場合は、その旨を画面に表示します。
-- テスト音声として、ピンクノイズを RMS -14 dBFS に正規化した WAV（約 -14 LUFS 相当の近似、8秒ループ）を同梱しています。アプリから再生される音はマスターボリュームを通るため、Apex 内の音と聞き比べながら音量を合わせられます。
-- 注意: 実機（Windows + 実デバイス）での動作確認は未実施です。
+- 対象は profile.cfg の `sound_volume_sfx`（効果音）/ `sound_volume_dialogue`（セリフ）/ `sound_volume_music_game`（ゲーム内音楽）/ `sound_volume_music_lobby`（ロビー音楽）/ `sound_volume_sfx_observer`（観戦時の効果音）と、settings.cfg の `sound_volume_voice`（ボイスチャット音量）。本家 Apex と R5（Apex_fnf）を切り替えて編集できます。
+- コンフィグ保護でファイルを読み取り専用にしていると、ゲーム内で変えた音量が次回起動時にリセットされてしまうため、ファイル側の値を直接書き換えるための機能です。マスター音量のキーは両ファイルに存在しない（Apex のマスターは Windows のアプリ別音量と連動）ため対象外です。
+- 書き込み前には必ずバックアップを作成します。読み取り専用のファイルは黙って解除せず確認ダイアログを出し、一時解除して書き込んだ後は**読み取り専用属性を元の状態に戻します**。ファイル内に存在しないキーは表示されず、追加もされません。
+- v0.6.0 で搭載した Windows 音量セクション（マスターボリューム / Apex アプリ別音量 / テスト音声）は、本人の決定により v0.9.0 で画面・バックエンドとも削除しました。
+
+### R5 設定同期（v0.9.0）
+
+- 本家（`Saved Games\Respawn\Apex`）と R5（`Saved Games\Respawn\Apex_fnf`）の settings.cfg / videoconfig.txt / profile.cfg を、方向（本家→R5 / R5→本家）を選んで同期します。
+- 世代の違うビルド同士のため、同期は「両側に存在するキーの値だけを写すキー単位マージ」です。片側にしかないキーは追加も削除もせず、対象外として件数と一覧を表示します。settings.cfg は bind 行を（種別＋キー＋スロット番号）で識別し、コマンド文字列を値として扱います。
+- 書き込み先は事前に必ずバックアップし、読み取り専用の扱いは音量編集と同じ（確認→一時解除→書き込み後に元へ復元）です。r5apex.exe 起動中は警告を出します。
 
 ### レイアウト（v0.5.0）
 
@@ -120,7 +127,7 @@ apex-tool-ja/
 │     ├─ ColorPage.tsx         # 色調（スライダーはプレビューのみ・適用ボタンでシステム反映）
 │     ├─ SettingsPage.tsx      # 設定（videoconfig）※実働
 │     ├─ TrackerPage.tsx       # 戦績 ※プレースホルダ
-│     ├─ R5Page.tsx            # R5 ※プレースホルダ
+│     ├─ R5Page.tsx            # R5 設定同期（v0.9.0 実働）
 │     └─ AlgsPage.tsx          # ALGS ※プレースホルダ
 ├─ src-tauri/                  # ネイティブ側（Rust）
 │  ├─ tauri.conf.json          # アプリ設定（NSIS / 日本語インストーラー）
@@ -131,7 +138,8 @@ apex-tool-ja/
 │     ├─ color.rs              # 色調（NVAPI DVC + ガンマランプで実適用、保存・復元あり）
 │     ├─ videoconfig.rs        # videoconfig 読み書き・バックアップ・読み取り専用管理
 │     ├─ tracker.rs            # ALS API クライアント + SQLite 保存
-│     └─ r5.rs                 # R5 cfg 書き込み + 本家 Apex フォルダ書き込み拒否ガード
+│     ├─ gamevolume.rs         # ゲーム内音量のファイル編集（profile.cfg / settings.cfg）
+│     └─ r5.rs                 # R5 cfg 書き込み + 本家 Apex フォルダ書き込み拒否ガード + 本家⇔R5 設定同期
 └─ .github/workflows/build.yml # Windows インストーラーの CI ビルド
 ```
 

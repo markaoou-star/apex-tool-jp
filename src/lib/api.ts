@@ -162,20 +162,42 @@ export const colorApply = (digitalVibrance: number, gamma: number) =>
 export const colorRestoreOriginal = () =>
   invoke<ColorState>("color_restore_original");
 
-// ---------- サウンド（マスターボリューム / Apex 音量） ----------
-export interface AudioState {
-  master_volume: number | null;
-  master_muted: boolean;
-  apex_found: boolean;
-  apex_volume: number | null;
-  apex_process_name: string | null;
+// ---------- ゲーム内音量（profile.cfg / settings.cfg のファイル編集） ----------
+export interface GameVolumeEntry {
+  key: string;
+  label: string;
+  /** "profile" | "settings" */
+  file: string;
+  /** ファイル内にキーが存在し数値として読めた場合のみ数値、それ以外は null（UIに出さない） */
+  value: number | null;
 }
 
-export const audioGetState = () => invoke<AudioState>("audio_get_state");
-export const audioSetMasterVolume = (volume: number) =>
-  invoke<AudioState>("audio_set_master_volume", { volume });
-export const audioSetApexVolume = (volume: number) =>
-  invoke<AudioState>("audio_set_apex_volume", { volume });
+export interface GameVolumeState {
+  target: string;
+  profile_path: string;
+  settings_path: string;
+  profile_exists: boolean;
+  settings_exists: boolean;
+  profile_readonly: boolean;
+  settings_readonly: boolean;
+  game_running: boolean;
+  entries: GameVolumeEntry[];
+}
+
+export interface GvApplyResult {
+  state: GameVolumeState;
+  backups: string[];
+  changed_keys: string[];
+  skipped_keys: string[];
+}
+
+export const gvGetState = (target: string) =>
+  invoke<GameVolumeState>("gv_get_state", { target });
+export const gvSetVolumes = (
+  target: string,
+  values: Record<string, number>,
+  force: boolean,
+) => invoke<GvApplyResult>("gv_set_volumes", { target, values, force });
 
 // ---------- 戦績トラッカー（今後追加予定） ----------
 export interface Snapshot {
@@ -212,3 +234,61 @@ export const r5ReadCfg = (root: string, name: string) =>
   invoke<string>("r5_read_cfg", { root, name });
 export const r5WriteCfg = (root: string, name: string, content: string) =>
   invoke<string>("r5_write_cfg", { root, name, content });
+
+// ---------- 設定同期（本家 Apex ⇔ R5Reloaded） ----------
+export interface SyncKeyDiff {
+  key: string;
+  apex_value: string;
+  r5_value: string;
+}
+
+export interface SyncOnlyKey {
+  key: string;
+  value: string;
+}
+
+export interface SyncFileDiff {
+  id: string;
+  label: string;
+  apex_path: string;
+  r5_path: string;
+  apex_exists: boolean;
+  r5_exists: boolean;
+  apex_modified_unix: number | null;
+  r5_modified_unix: number | null;
+  apex_readonly: boolean;
+  r5_readonly: boolean;
+  changed: SyncKeyDiff[];
+  only_apex: SyncOnlyKey[];
+  only_r5: SyncOnlyKey[];
+  same_count: number;
+}
+
+export interface SyncState {
+  apex_root: string;
+  r5_root: string;
+  apex_found: boolean;
+  r5_found: boolean;
+  game_running: boolean;
+  files: SyncFileDiff[];
+}
+
+export interface SyncFileResult {
+  id: string;
+  label: string;
+  changed_keys: number;
+  backup_path: string;
+  skipped: boolean;
+  message: string;
+}
+
+export interface SyncApplyResult {
+  direction: string;
+  game_running: boolean;
+  total_changed: number;
+  files: SyncFileResult[];
+}
+
+export const syncGetState = () => invoke<SyncState>("sync_get_state");
+export const syncApply = (direction: string, force: boolean) =>
+  invoke<SyncApplyResult>("sync_apply", { direction, force });
