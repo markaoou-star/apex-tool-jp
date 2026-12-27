@@ -136,6 +136,10 @@ export const BIND_COMMANDS: BindCommandMeta[] = [
   // UP=10、DOWN=11、LEFT=12、RIGHT=13、BACK=14（本人の settings.cfg で確認）。
   // キーボードのキーに +ability N を割り当てると、その pad ボタンの動作を
   // キーから出すことができる。
+  // 監査上の例外：+ability_held 14 は収録しない。本人の settings.cfg では
+  // BACK の長押しが say_team に割り当てられており、ダンプ／config_default／
+  // settings のいずれでも +ability_held 14 の実在を確認できないため
+  // （詳細は research/binds-catalog.md の監査節）。手打ち欄からは入力できる。
   ...ABILITY_BUTTONS.map(
     (b): BindCommandMeta => ({
       command: `+ability ${b.index}`,
@@ -144,7 +148,7 @@ export const BIND_COMMANDS: BindCommandMeta[] = [
       group: "pad アビリティ（押した時）",
     }),
   ),
-  ...ABILITY_BUTTONS.map(
+  ...ABILITY_BUTTONS.filter((b) => b.index !== 14).map(
     (b): BindCommandMeta => ({
       command: `+ability_held ${b.index}`,
       label: `アビリティ枠 ${b.index} 長押し（デフォルト：${b.label}）`,

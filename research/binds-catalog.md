@@ -54,6 +54,83 @@
 
 ---
 
+# カタログ監査（v0.11.0、2026-12-27）
+
+カタログ全エントリを、正本3点と機械照合した記録。
+
+## 正本
+
+1. **cvar ダンプ**：240hz/ApexConfigs の `cvar.txt` に載る "+" コマンド全64件
+   （実在コマンドの母集団。ただし旧版由来で、現行コマンドが欠ける場合がある）
+2. **config_default_pc.cfg**（本人の実機 R5 フォルダのもの、v0.10.0 の (a) と同一）
+3. **本人の現行 settings.cfg**（2026-12-27 取得、`+dodge` 行を含む版）
+
+食い違う場合は現行ファイル（2・3）を優先する。
+
+## 照合結果サマリ
+
+- カタログ 95件 → **94件**（幽霊1件を削除、下記）
+- ダンプ64件 → 収録 25件／除外 39件（理由別は下記）
+- 非 "+" コマンド（weaponSelect 系、use_consumable、toggle_ 系、in_spec 系、
+  say_team 等）は全件、config_default か現行 settings のどちらかに実在を確認
+
+## 幽霊コマンドの削除（1件）
+
+- **`+ability_held 14`**：本人の settings.cfg では BACK の長押しが
+  `say_team` に割り当てられており、ダンプ／config_default／settings の
+  いずれでも `+ability_held 14` の実在を確認できなかった。基準
+  （根拠が無いものは削除、+sprint の前例）によりカタログから除外した。
+  手打ち欄からは引き続き入力できる。なお `+ability_held 0`〜`13` は
+  本人の settings.cfg に実在するため収録を継続する。
+
+## 根拠の内訳（監査後の94件）
+
+| 根拠 | 件数 | 内容 |
+|---|---|---|
+| ダンプ＋config_default＋settings | 20 | +forward、+moveleft、+moveright、+jump、+speed、+duck、+toggle_duck、+use、+attack、+melee、+reload、+weaponCycle、+strafe、+offhand1、+offhand4、+scriptCommand2、+scriptCommand3、+scriptCommand4、+ping、+pushtotalk |
+| ダンプ＋config_default | 1 | +toggle_zoom |
+| ダンプ＋settings | 2 | +dodge、+zoom |
+| ダンプ（基コマンド）＋settings | 15 | +ability 0〜14 |
+| ダンプのみ | 1 | +walk（Movement Wiki のバインド例でも確認） |
+| config_default＋settings | 13 | +backward、+use_long、+use_alt、+scriptCommand5、weaponSelectPrimary2、weaponSelectOrdnance、say_team、chat_wheel、toggle_inventory、toggle_map、ingamemenu_activate、weapon_inspect、jpeg |
+| config_default のみ | 8 | weaponSelectPrimary0、weaponSelectPrimary1、use_consumable 5種、ping_specific_type ENEMY |
+| settings のみ | 34 | screenshot、in_spec 系15件、toggle_observer 系3件、miles_insert_bug_marker、+ability_held 0〜13（14件） |
+
+ダンプに無いが現行ファイルの根拠で収録しているもの（現行優先の原則）：
+`+backward`（ダンプの +back は旧表記）、`+use_long`、`+use_alt`、
+`+scriptCommand5`、`+ability_held 0`〜`13`。
+
+## 除外リスト（ダンプ64件中39件、理由別）
+
+- **カメラ操作系（9件）**：+camdistance、+camin、+cammousemove、+camout、
+  +campitchdown、+campitchup、+camyawleft、+camyawright、+commandermousemove
+  ― フリーカメラ／開発用カメラの操作で通常プレイの割り当て対象ではなく、
+  現行ファイルにも実例がない。
+- **開発・デバッグ系（9件）**：+break、+graph、+mat_texture_list、+posedebug、
+  +vgui_drawtree、+csm_rot_x_neg、+csm_rot_x_plus、+csm_rot_y_neg、+csm_rot_y_plus
+  ― デバッグ表示・シャドウマップ（CSM）調整用。
+- **レガシー系（8件）**：+klook、+left、+right、+lookup、+lookdown、+moveup、
+  +movedown、+voicerecord ― 旧 Source 系の視点回転・上下移動・音声録音。
+  現行ではマウス視点と +pushtotalk に置き換わり、現行ファイルに実例がない。
+- **旧表記（1件）**：+back ― 現行ファイルでの後退は +backward（収録済み）。
+- **用途の裏取りが取れない（12件）**：+offhand0、+offhand2、+offhand3、
+  +scriptCommand1、+pause_menu、+remote_view、+score、+showscores、
+  +displayFullscreenMap、+useAndReload、+variableScopeToggle、+weapon_discard
+  ― ダンプに名前はあるが config_default／現行 settings に実例が無く、
+  動作の確証が取れない。個別注記：+variableScopeToggle は Steam ガイドに
+  使用例があるが現行ファイルに実例が無く見送り。+displayFullscreenMap は
+  マップ表示系とみられるが現行の実例は toggle_map のみ。
+
+## 現行ファイルにあるがカタログ未収録のもの
+
+- **+scriptCommand6**（本人の LALT）／**+scriptCommand7**（本人の F2）：
+  settings.cfg に実在するがダンプに無く、用途を注記した資料が無いため
+  不採用（従来どおり。手打ちで対応可能）。
+- **+sprint**：settings.cfg の W 行に複合で書かれているがダンプに無く
+  実在しない（v0.11.0 の訂正節を参照）。
+
+---
+
 # v0.10.0 での全件化（2026-12-27）
 
 カタログを「デフォルト動作の全件＋pad」へ拡張した。正本は次の3点の突き合わせ。
