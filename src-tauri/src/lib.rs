@@ -1,5 +1,6 @@
 #[cfg(windows)]
 mod audio;
+mod binds;
 mod color;
 mod r5;
 mod steam;
@@ -18,6 +19,12 @@ pub fn run() {
             videoconfig::vc_apply_settings,
             videoconfig::vc_set_readonly,
             videoconfig::vc_backup,
+            // バインド編集（settings.cfg）
+            binds::binds_get_state,
+            binds::binds_set_bind,
+            binds::binds_remove_bind,
+            binds::binds_set_readonly,
+            binds::binds_backup,
             // Steam 起動オプション（v0.1.0 の中核機能）
             steam::steam_find_localconfig,
             steam::steam_get_launch_options,

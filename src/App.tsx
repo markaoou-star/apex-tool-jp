@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import LaunchOptionsPage from "./pages/LaunchOptionsPage";
 import ColorPage from "./pages/ColorPage";
 import SettingsPage from "./pages/SettingsPage";
+import BindsPage from "./pages/BindsPage";
 import TrackerPage from "./pages/TrackerPage";
 import R5Page from "./pages/R5Page";
 import AlgsPage from "./pages/AlgsPage";
@@ -9,12 +10,13 @@ import SourcesPage from "./pages/SourcesPage";
 import SoundPage from "./pages/SoundPage";
 import UpdaterPanel from "./components/UpdaterPanel";
 
-type TabId = "launch" | "color" | "settings" | "sound" | "sources" | "tracker" | "r5" | "algs";
+type TabId = "launch" | "color" | "settings" | "binds" | "sound" | "sources" | "tracker" | "r5" | "algs";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "launch", label: "起動オプション" },
   { id: "color", label: "色調" },
   { id: "settings", label: "設定（videoconfig）" },
+  { id: "binds", label: "バインド" },
   { id: "sound", label: "サウンド" },
   { id: "sources", label: "根拠・出典" },
   { id: "tracker", label: "戦績" },
@@ -49,7 +51,7 @@ export default function App() {
         </nav>
         <UpdaterPanel />
         <p className="sidebar-note">
-          v0.7.0: 起動オプション＋色調＋videoconfig編集＋サウンド（音量調整）が実働。自動アップデートに対応しました。推奨値の根拠は「根拠・出典」タブにまとめています。他の機能は順次追加予定です。
+          v0.8.0: 起動オプション＋色調＋videoconfig編集＋バインド編集＋サウンド（音量調整）が実働。自動アップデートに対応しています。推奨値の根拠は「根拠・出典」タブにまとめています。他の機能は順次追加予定です。
           書き込みはすべてバックアップ付き。本家 Apex フォルダへの書き込みは行いません。
         </p>
       </aside>
@@ -57,6 +59,7 @@ export default function App() {
         {tab === "launch" && <LaunchOptionsPage />}
         {tab === "color" && <ColorPage />}
         {tab === "settings" && <SettingsPage />}
+        {tab === "binds" && <BindsPage />}
         {tab === "sound" && <SoundPage />}
         {tab === "sources" && <SourcesPage />}
         {tab === "tracker" && <TrackerPage />}

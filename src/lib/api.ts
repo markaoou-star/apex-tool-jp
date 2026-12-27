@@ -28,6 +28,64 @@ export const vcSetReadonly = (flag: boolean, path?: string) =>
 export const vcBackup = (path?: string) =>
   invoke<string>("vc_backup", { path: path ?? null });
 
+// ---------- バインド編集（settings.cfg） ----------
+export interface BindEntry {
+  /** "standard"（押した時） | "held"（長押し） */
+  kind: string;
+  key: string;
+  commands: string;
+  slot: number | null;
+  line_index: number;
+}
+
+export interface BindsState {
+  path: string;
+  exists: boolean;
+  readonly: boolean;
+  binds: BindEntry[];
+}
+
+export const bindsGetState = (path?: string) =>
+  invoke<BindsState>("binds_get_state", { path: path ?? null });
+export const bindsSetBind = (
+  args: {
+    kind: string;
+    key: string;
+    commands: string;
+    slot?: number | null;
+    lineIndex?: number | null;
+    makeReadonly: boolean;
+    force: boolean;
+  },
+  path?: string,
+) =>
+  invoke<[BindsState, string]>("binds_set_bind", {
+    path: path ?? null,
+    kind: args.kind,
+    key: args.key,
+    commands: args.commands,
+    slot: args.slot ?? null,
+    lineIndex: args.lineIndex ?? null,
+    makeReadonly: args.makeReadonly,
+    force: args.force,
+  });
+export const bindsRemoveBind = (
+  lineIndex: number,
+  makeReadonly: boolean,
+  force: boolean,
+  path?: string,
+) =>
+  invoke<[BindsState, string]>("binds_remove_bind", {
+    path: path ?? null,
+    lineIndex,
+    makeReadonly,
+    force,
+  });
+export const bindsSetReadonly = (flag: boolean, path?: string) =>
+  invoke<void>("binds_set_readonly", { path: path ?? null, flag });
+export const bindsBackup = (path?: string) =>
+  invoke<string>("binds_backup", { path: path ?? null });
+
 // ---------- Steam 起動オプション（v0.1.0 の中核機能） ----------
 export interface LaunchOptionsInfo {
   path: string;
