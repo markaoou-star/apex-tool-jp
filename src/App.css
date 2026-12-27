@@ -536,3 +536,32 @@ td {
   padding: 0;
   text-decoration: underline;
 }
+
+/* バインド：キー押下キャプチャの入力待ちボックス */
+.capture-box {
+  background: #101116;
+  border: 1px solid #7fa6d9;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 10px 0;
+  font-size: 13px;
+}
+
+.capture-box p {
+  margin: 0 0 8px;
+}
+
+/* バインド：チップ／カタログのグループ開閉トグル */
+.group-toggle {
+  background: none;
+  border: none;
+  color: #c9ccd4;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 2px 0;
+  text-align: left;
+}
+
+.key-group {
+  margin: 6px 0;
+}

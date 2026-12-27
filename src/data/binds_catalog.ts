@@ -158,6 +158,8 @@ export const BIND_COMMANDS: BindCommandMeta[] = [
 export interface BindKeyMeta {
   key: string;
   label: string;
+  /** キーの分類（例：「マウス」）。キー選択チップのグルーピング用。 */
+  group?: string;
 }
 
 /** キー側カタログ（pad ボタン名）。キー入力欄へそのまま入る名前。 */
@@ -178,4 +180,17 @@ export const BIND_KEYS_PAD: BindKeyMeta[] = [
   { key: "DOWN", label: "十字キー下" },
   { key: "LEFT", label: "十字キー左" },
   { key: "RIGHT", label: "十字キー右" },
+];
+
+/** キー側カタログ（マウス系）。いずれも本人の settings.cfg／実ダンプ／
+ *  config_default_pc.cfg で実在を確認済みのキー名のみ（MOUSE6 以降は
+ *  裏取りできていないため収録しない）。 */
+export const BIND_KEYS_MOUSE: BindKeyMeta[] = [
+  { key: "MOUSE1", label: "左ボタン（MOUSE1）", group: "マウス" },
+  { key: "MOUSE2", label: "右ボタン（MOUSE2）", group: "マウス" },
+  { key: "MOUSE3", label: "中央ボタン／ホイールクリック（MOUSE3）", group: "マウス" },
+  { key: "MOUSE4", label: "サイドボタン手前（MOUSE4）", group: "マウス" },
+  { key: "MOUSE5", label: "サイドボタン奥（MOUSE5）", group: "マウス" },
+  { key: "MWHEELUP", label: "ホイール上（MWHEELUP）", group: "マウス" },
+  { key: "MWHEELDOWN", label: "ホイール下（MWHEELDOWN）", group: "マウス" },
 ];

@@ -6,6 +6,44 @@
 
 ---
 
+# v0.11.0 でのキー選択改善（2026-12-27）
+
+## キー側カタログにマウス系を追加（カテゴリ「マウス」）
+
+いずれも実在を確認済みのキー名のみ。MOUSE6 以降は裏取りできていないため収録しない。
+
+| キー名 | 確認元 |
+|---|---|
+| `MOUSE1` | 出典1の実ダンプ（`+attack`）／本人の settings.cfg |
+| `MOUSE2` | 出典1（`+zoom`）／(a) config_default_pc.cfg（`+toggle_zoom`） |
+| `MOUSE3` | (a)（`+ping`）／出典1（`+offhand1`） |
+| `MOUSE4` | 出典1（`+melee`）／本人の settings.cfg |
+| `MOUSE5` | 本人の settings.cfg（`toggle_inventory`） |
+| `MWHEELUP` / `MWHEELDOWN` | (a)（`+weaponcycle`）／出典1（`+jump` = MWHEELDOWN 等） |
+
+## 「押して選択」モード（キー押下キャプチャ）
+
+- キー選択を開くと入力待ちになり、最初に押した物理キー／マウスボタンを
+  取り込んで cfg 表記へ変換する（変換表は `src/lib/keyCapture.ts`）。
+- マウスは MouseEvent.button（0=MOUSE1、1=MOUSE3、2=MOUSE2、3=MOUSE4、
+  4=MOUSE5）、ホイールは deltaY の符号（上=MWHEELUP、下=MWHEELDOWN）。
+- キーボードは event.code を正とし、修飾キーは左右を区別する
+  （ShiftLeft=LSHIFT 等）。テンキーは NumLock OFF 時の e.key
+  （End=KP_END 等、(b) で実在確認済みの KP_* 名）でのみ変換し、
+  NumLock ON の数字は cfg 表記が裏取りできていないため変換せず手入力へ誘導する。
+- キーボードの矢印キーは pad 十字キー（UP/DOWN/LEFT/RIGHT）と混同しないよう
+  Source 系の UPARROW/DOWNARROW/LEFTARROW/RIGHTARROW とする。
+- 変換表に無いキーは、その旨を表示して手入力へ誘導する（キャプチャは継続し、
+  キャンセルボタンでも抜けられる）。
+
+## チップ／カタログのグループ開閉
+
+- キー側チップを「MnK（マウス）」「PAD（コントローラー）」の2グループに
+  分け、各グループを開閉できるようにした（状態はセッション内のみ保持）。
+- コマンド側カタログのグループ見出しも同様に開閉できるようにした。
+
+---
+
 # v0.10.0 での全件化（2026-12-27）
 
 カタログを「デフォルト動作の全件＋pad」へ拡張した。正本は次の3点の突き合わせ。

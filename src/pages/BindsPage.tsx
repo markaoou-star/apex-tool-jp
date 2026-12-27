@@ -8,7 +8,17 @@ import {
   type BindEntry,
   type BindsState,
 } from "../lib/api";
-import { BIND_COMMANDS, BIND_GROUPS, BIND_KEYS_PAD } from "../data/binds_catalog";
+import {
+  BIND_COMMANDS,
+  BIND_GROUPS,
+  BIND_KEYS_MOUSE,
+  BIND_KEYS_PAD,
+} from "../data/binds_catalog";
+import {
+  keyboardEventToCfgKey,
+  mouseButtonToCfgKey,
+  wheelDirectionToCfgKey,
+} from "../lib/keyCapture";
 
 const CATALOG_BY_LOWER = new Map(
   BIND_COMMANDS.map((c) => [c.command.toLowerCase(), c.command]),
@@ -64,6 +74,71 @@ export default function BindsPage() {
   const [manualText, setManualText] = useState("");
   const [makeReadonly, setMakeReadonly] = useState(false);
 
+  // 「押して選択」モード（最初に押した物理キー／マウスボタンを取り込む）
+  const [capturing, setCapturing] = useState(false);
+  const [captureNote, setCaptureNote] = useState("");
+
+  // キー側チップのグループ開閉（セッション内のみ保持）
+  const [keyGroupOpen, setKeyGroupOpen] = useState({ mnk: true, pad: true });
+  // コマンド側カタログのグループ開閉（未設定グループは開いた状態）
+  const [cmdGroupOpen, setCmdGroupOpen] = useState<Record<string, boolean>>(
+    {},
+  );
+
+  useEffect(() => {
+    if (!capturing) return;
+
+    const finish = (name: string) => {
+      setKeyName(name);
+      setCaptureNote(`「${name}」を選択しました。`);
+      setCapturing(false);
+    };
+    const notFound = (what: string) => {
+      setCaptureNote(
+        `${what} は対応表に無いため自動選択できません。キー欄へ手入力するか、別のキーを押してください。`,
+      );
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const name = keyboardEventToCfgKey(e);
+      if (name) finish(name);
+      else notFound(`キー「${e.key}」`);
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      // キャンセルボタン自身の押下はキャプチャしない（クリックを通す）
+      if ((e.target as HTMLElement | null)?.closest?.("[data-capture-cancel]")) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      const name = mouseButtonToCfgKey(e.button);
+      if (name) finish(name);
+      else notFound("このマウスボタン");
+    };
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const name = wheelDirectionToCfgKey(e.deltaY);
+      if (name) finish(name);
+    };
+    const onContextMenu = (e: Event) => {
+      e.preventDefault();
+    };
+
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("mousedown", onMouseDown, true);
+    window.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    window.addEventListener("contextmenu", onContextMenu, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("mousedown", onMouseDown, true);
+      window.removeEventListener("wheel", onWheel, true);
+      window.removeEventListener("contextmenu", onContextMenu, true);
+    };
+  }, [capturing]);
+
   const load = async () => {
     setError("");
     try {
@@ -114,6 +189,8 @@ export default function BindsPage() {
     setKeyName("");
     setSelected([]);
     setManualText("");
+    setCapturing(false);
+    setCaptureNote("");
   };
 
   const toggleCatalog = (command: string, checked: boolean) => {
@@ -333,44 +410,124 @@ export default function BindsPage() {
                   onChange={(e) => setKeyName(e.target.value)}
                 />
               </label>
+              <button
+                onClick={() => {
+                  setCaptureNote("");
+                  setCapturing(true);
+                }}
+                disabled={capturing}
+              >
+                押して選択
+              </button>
               {editingLine !== null && (
                 <button onClick={resetEditor}>編集をやめる</button>
               )}
             </div>
-            <p className="desc">
-              pad ボタンをキーとして使う場合はこちらから選べます（キー欄へそのまま入ります）：
-            </p>
-            <div className="row">
-              {BIND_KEYS_PAD.map((k) => (
+            {capturing && (
+              <div className="capture-box">
+                <p>
+                  <strong>入力待ち中…</strong>{" "}
+                  キーボードのキーかマウスボタンを押してください。最初に押したものがキーとして選択されます（ホイールの上下も判定します）。
+                </p>
+                {captureNote && <p className="error">{captureNote}</p>}
                 <button
-                  key={k.key}
-                  onClick={() => setKeyName(k.key)}
-                  title={k.key}
+                  data-capture-cancel
+                  onClick={() => {
+                    setCapturing(false);
+                    setCaptureNote("");
+                  }}
                 >
-                  {k.label}
+                  キャンセル
                 </button>
-              ))}
+              </div>
+            )}
+            {!capturing && captureNote && <p className="status">{captureNote}</p>}
+            <p className="desc">
+              キーはグループごとに開閉できます。チップを選ぶとキー欄へそのまま入ります：
+            </p>
+            <div className="key-group">
+              <button
+                className="group-toggle"
+                onClick={() =>
+                  setKeyGroupOpen((s) => ({ ...s, mnk: !s.mnk }))
+                }
+              >
+                {keyGroupOpen.mnk ? "▼" : "▶"} MnK（マウス）
+              </button>
+              {keyGroupOpen.mnk && (
+                <div className="row">
+                  {BIND_KEYS_MOUSE.map((k) => (
+                    <button
+                      key={k.key}
+                      onClick={() => setKeyName(k.key)}
+                      title={k.key}
+                    >
+                      {k.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="key-group">
+              <button
+                className="group-toggle"
+                onClick={() =>
+                  setKeyGroupOpen((s) => ({ ...s, pad: !s.pad }))
+                }
+              >
+                {keyGroupOpen.pad ? "▼" : "▶"} PAD（コントローラー）
+              </button>
+              {keyGroupOpen.pad && (
+                <div className="row">
+                  {BIND_KEYS_PAD.map((k) => (
+                    <button
+                      key={k.key}
+                      onClick={() => setKeyName(k.key)}
+                      title={k.key}
+                    >
+                      {k.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <p className="desc">
               動作をカタログから選ぶと、下の文字列に「; 」区切りで結合されます（手打ちでも編集できます）。
               pad の動作をキーボードで出すには、「pad アビリティ」の +ability N をキーに割り当ててください。
             </p>
             <div>
-              {BIND_GROUPS.map((group) => (
-                <div key={group}>
-                  <h4 className="builder-group">{group}</h4>
-                  {BIND_COMMANDS.filter((c) => c.group === group).map((c) => (
-                    <label className="builder-check" key={c.command}>
-                      <input
-                        type="checkbox"
-                        checked={selected.includes(c.command)}
-                        onChange={(e) => toggleCatalog(c.command, e.target.checked)}
-                      />{" "}
-                      {c.label}（{c.command}）
-                    </label>
-                  ))}
-                </div>
-              ))}
+              {BIND_GROUPS.map((group) => {
+                const open = cmdGroupOpen[group] !== false;
+                return (
+                  <div key={group}>
+                    <h4 className="builder-group">
+                      <button
+                        className="group-toggle"
+                        onClick={() =>
+                          setCmdGroupOpen((s) => ({ ...s, [group]: !open }))
+                        }
+                      >
+                        {open ? "▼" : "▶"} {group}
+                      </button>
+                    </h4>
+                    {open &&
+                      BIND_COMMANDS.filter((c) => c.group === group).map(
+                        (c) => (
+                          <label className="builder-check" key={c.command}>
+                            <input
+                              type="checkbox"
+                              checked={selected.includes(c.command)}
+                              onChange={(e) =>
+                                toggleCatalog(c.command, e.target.checked)
+                              }
+                            />{" "}
+                            {c.label}（{c.command}）
+                          </label>
+                        ),
+                      )}
+                  </div>
+                );
+              })}
             </div>
             <div className="row">
               <input
