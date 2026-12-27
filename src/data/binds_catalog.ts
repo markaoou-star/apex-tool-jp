@@ -54,7 +54,6 @@ export const BIND_COMMANDS: BindCommandMeta[] = [
   { command: "+moveright", label: "右移動", desc: "右に移動します。", group: "移動" },
   { command: "+jump", label: "ジャンプ", desc: "ジャンプします。ホイール割り当てでバニーホップ等にも使われます。", group: "移動" },
   { command: "+speed", label: "スプリント", desc: "スプリントします。config_default_pc.cfg では LSHIFT の「Active sprint」がこのコマンドです。", group: "移動" },
-  { command: "+sprint", label: "スプリント（+sprint）", desc: "現行版の settings.cfg で使われるスプリント指定です。本人の設定では W キーの「+forward; +sprint」複合で使われています。", group: "移動" },
   { command: "+walk", label: "歩き", desc: "歩き移動。オートスプリント使用時に Shift へ割り当てる例が Movement Wiki に掲載されています。", group: "移動" },
   { command: "+duck", label: "しゃがみ", desc: "しゃがみ／スライディング（ホールド系）です。", group: "移動" },
   { command: "+toggle_duck", label: "しゃがみ（トグル）", desc: "押すたびにしゃがみ状態を切り替えます。デフォルトは C キーです。", group: "移動" },
