@@ -1,11 +1,10 @@
 //! ゲーム内音量のファイル編集モジュール
 //!
 //! 対象キー（本人の実機ファイルで裏取り済み）:
+//! - videoconfig.txt: setting.sound_volume（マスターボリューム）
 //! - profile.cfg: sound_volume_sfx / sound_volume_dialogue /
 //!   sound_volume_music_game / sound_volume_music_lobby / sound_volume_sfx_observer
 //! - settings.cfg: sound_volume_voice
-//! マスター音量のキーは両ファイルに存在しない（Apex のマスターは Windows の
-//! アプリ別音量と連動）ため、このモジュールの対象外。
 //!
 //! 目的: コンフィグ保護でファイルを読み取り専用にしていると、ゲーム内で
 //! 変えた音量が次回起動時にリセットされてしまう。それをファイル側から
@@ -26,6 +25,7 @@ use crate::r5::{apex_settings_root, r5_settings_root, r5apex_running};
 
 #[derive(Clone, Copy, PartialEq)]
 enum FileId {
+    Videoconfig,
     Profile,
     Settings,
 }
@@ -37,6 +37,11 @@ struct KeyDef {
 }
 
 const KEY_DEFS: &[KeyDef] = &[
+    KeyDef {
+        key: "setting.sound_volume",
+        label: "マスターボリューム",
+        file: FileId::Videoconfig,
+    },
     KeyDef {
         key: "sound_volume_sfx",
         label: "効果音",
@@ -73,7 +78,7 @@ const KEY_DEFS: &[KeyDef] = &[
 pub struct GameVolumeEntry {
     pub key: String,
     pub label: String,
-    /// "profile" | "settings"
+    /// "videoconfig" | "profile" | "settings"
     pub file: String,
     /// ファイル内にキーが存在し、数値として読めた場合のみ Some
     pub value: Option<f64>,
@@ -83,10 +88,13 @@ pub struct GameVolumeEntry {
 pub struct GameVolumeState {
     /// "apex" | "r5"
     pub target: String,
+    pub videoconfig_path: String,
     pub profile_path: String,
     pub settings_path: String,
+    pub videoconfig_exists: bool,
     pub profile_exists: bool,
     pub settings_exists: bool,
+    pub videoconfig_readonly: bool,
     pub profile_readonly: bool,
     pub settings_readonly: bool,
     pub game_running: bool,
@@ -112,8 +120,25 @@ fn target_root(target: &str) -> Result<PathBuf, String> {
 
 fn file_paths(root: &Path, file: FileId) -> PathBuf {
     match file {
+        FileId::Videoconfig => root.join("local").join("videoconfig.txt"),
         FileId::Profile => root.join("profile").join("profile.cfg"),
         FileId::Settings => root.join("local").join("settings.cfg"),
+    }
+}
+
+fn file_label(file: FileId) -> &'static str {
+    match file {
+        FileId::Videoconfig => "videoconfig",
+        FileId::Profile => "profile",
+        FileId::Settings => "settings",
+    }
+}
+
+fn file_display_name(file: FileId) -> &'static str {
+    match file {
+        FileId::Videoconfig => "videoconfig.txt",
+        FileId::Profile => "profile.cfg",
+        FileId::Settings => "settings.cfg",
     }
 }
 
@@ -168,9 +193,43 @@ fn find_key_span(line: &str, key: &str) -> Option<(String, usize, usize)> {
     Some((rest[..q2].to_string(), start, start + q2))
 }
 
-fn read_value(content: &str, key: &str) -> Option<f64> {
+/// videoconfig.txt 形式（`"\t\"setting.xxx\"\t\t\"value\""`）の行を探し、
+/// （値文字列, 値の開始バイト, 値の終了バイト）を返す。
+/// キーは引用符で囲まれているため、`setting.sound_volume` と将来の類似キーとの
+/// 前方一致の取り違えは、閉じ引用符＋直後の空白チェックで防ぐ。
+fn find_videoconfig_span(line: &str, key: &str) -> Option<(String, usize, usize)> {
+    let lead = line.len() - line.trim_start().len();
+    let t = &line[lead..];
+    let quoted = format!("\"{key}\"");
+    if !t.starts_with(&quoted) {
+        return None;
+    }
+    let after_key = &t[quoted.len()..];
+    if !after_key
+        .chars()
+        .next()
+        .map(|c| c.is_whitespace())
+        .unwrap_or(false)
+    {
+        return None;
+    }
+    let q1 = after_key.find('"')?;
+    let rest = &after_key[q1 + 1..];
+    let q2 = rest.find('"')?;
+    let start = lead + quoted.len() + q1 + 1;
+    Some((rest[..q2].to_string(), start, start + q2))
+}
+
+fn find_span(file: FileId, line: &str, key: &str) -> Option<(String, usize, usize)> {
+    match file {
+        FileId::Videoconfig => find_videoconfig_span(line, key),
+        _ => find_key_span(line, key),
+    }
+}
+
+fn read_value(content: &str, file: FileId, key: &str) -> Option<f64> {
     for line in content.lines() {
-        if let Some((raw, _, _)) = find_key_span(line, key) {
+        if let Some((raw, _, _)) = find_span(file, line, key) {
             return raw.trim().parse::<f64>().ok();
         }
     }
@@ -196,6 +255,8 @@ fn format_voice_value(v: f64) -> String {
 
 fn format_value(file: FileId, v: f64) -> String {
     match file {
+        // videoconfig.txt の小数も gamma 等と同じ小数6桁表記（例 "0.089286"）
+        FileId::Videoconfig => format_profile_value(v),
         FileId::Profile => format_profile_value(v),
         FileId::Settings => format_voice_value(v),
     }
@@ -203,45 +264,47 @@ fn format_value(file: FileId, v: f64) -> String {
 
 fn read_state(target: &str) -> Result<GameVolumeState, String> {
     let root = target_root(target)?;
+    let videoconfig_path = file_paths(&root, FileId::Videoconfig);
     let profile_path = file_paths(&root, FileId::Profile);
     let settings_path = file_paths(&root, FileId::Settings);
-    let profile_content = if profile_path.exists() {
-        Some(fs::read_to_string(&profile_path).map_err(|e| e.to_string())?)
-    } else {
-        None
+    let read_opt = |path: &Path| -> Result<Option<String>, String> {
+        if path.exists() {
+            Ok(Some(fs::read_to_string(path).map_err(|e| e.to_string())?))
+        } else {
+            Ok(None)
+        }
     };
-    let settings_content = if settings_path.exists() {
-        Some(fs::read_to_string(&settings_path).map_err(|e| e.to_string())?)
-    } else {
-        None
-    };
+    let videoconfig_content = read_opt(&videoconfig_path)?;
+    let profile_content = read_opt(&profile_path)?;
+    let settings_content = read_opt(&settings_path)?;
     let entries = KEY_DEFS
         .iter()
         .map(|def| {
             let content = match def.file {
+                FileId::Videoconfig => &videoconfig_content,
                 FileId::Profile => &profile_content,
                 FileId::Settings => &settings_content,
             };
             GameVolumeEntry {
                 key: def.key.to_string(),
                 label: def.label.to_string(),
-                file: match def.file {
-                    FileId::Profile => "profile".to_string(),
-                    FileId::Settings => "settings".to_string(),
-                },
+                file: file_label(def.file).to_string(),
                 value: content
                     .as_ref()
-                    .and_then(|c| read_value(c, def.key)),
+                    .and_then(|c| read_value(c, def.file, def.key)),
             }
         })
         .collect();
     Ok(GameVolumeState {
         target: target.to_string(),
+        videoconfig_exists: videoconfig_path.exists(),
         profile_exists: profile_path.exists(),
         settings_exists: settings_path.exists(),
+        videoconfig_readonly: videoconfig_path.exists() && is_readonly(&videoconfig_path),
         profile_readonly: profile_path.exists() && is_readonly(&profile_path),
         settings_readonly: settings_path.exists() && is_readonly(&settings_path),
         game_running: r5apex_running(),
+        videoconfig_path: videoconfig_path.to_string_lossy().to_string(),
         profile_path: profile_path.to_string_lossy().to_string(),
         settings_path: settings_path.to_string_lossy().to_string(),
         entries,
@@ -249,12 +312,12 @@ fn read_state(target: &str) -> Result<GameVolumeState, String> {
 }
 
 /// 内容へ1キー分の値を差し替えた新内容を返す（キーが無ければ None）
-fn replace_value(content: &str, key: &str, new_value: &str) -> Option<String> {
+fn replace_value(content: &str, file: FileId, key: &str, new_value: &str) -> Option<String> {
     let mut out: Vec<String> = Vec::new();
     let mut done = false;
     for line in content.lines() {
         if !done {
-            if let Some((_, start, end)) = find_key_span(line, key) {
+            if let Some((_, start, end)) = find_span(file, line, key) {
                 let mut newline = String::with_capacity(line.len() + new_value.len());
                 newline.push_str(&line[..start]);
                 newline.push_str(new_value);
@@ -303,7 +366,7 @@ pub fn gv_set_volumes(
     let mut skipped_keys: Vec<String> = Vec::new();
     let mut readonly_blocked: Vec<&str> = Vec::new();
 
-    for file in [FileId::Profile, FileId::Settings] {
+    for file in [FileId::Videoconfig, FileId::Profile, FileId::Settings] {
         // このファイル宛てのリクエストだけを集める
         let requested: Vec<(&KeyDef, f64)> = KEY_DEFS
             .iter()
@@ -323,7 +386,7 @@ pub fn gv_set_volumes(
         let mut changed: Vec<String> = Vec::new();
         for (def, v) in &requested {
             let clamped = v.clamp(0.0, 1.0);
-            match replace_value(&new_content, def.key, &format_value(file, clamped)) {
+            match replace_value(&new_content, file, def.key, &format_value(file, clamped)) {
                 Some(next) => {
                     if next != new_content {
                         changed.push(def.key.to_string());
@@ -335,10 +398,7 @@ pub fn gv_set_volumes(
         }
         if !changed.is_empty() {
             if is_readonly(&path) && !force {
-                readonly_blocked.push(match file {
-                    FileId::Profile => "profile.cfg",
-                    FileId::Settings => "settings.cfg",
-                });
+                readonly_blocked.push(file_display_name(file));
             }
             plans.push(FilePlan {
                 path,

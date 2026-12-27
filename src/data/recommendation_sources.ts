@@ -217,6 +217,15 @@ export const SOURCE_SECTIONS: SourceSection[] = [
         sources: [STEAM_GUIDE, GTZ],
         note: "解像度系は実解像度との一致確認のみ。gamma は色調タブで扱う。configversion はゲーム側の互換管理用。",
       },
+      {
+        id: "vc-sound_volume",
+        item: "sound_volume（マスターボリューム）",
+        recommendation: "推奨値なし（ゲーム内マスター音量そのもの）",
+        sources: [
+          { name: "本人の実機 videoconfig.txt で確認（サウンド画面の音量編集対象）" },
+        ],
+        note: "ゲーム内設定のマスターボリュームはこのキーに保存される（実機の現在値 0.089286）。videoconfig.txt を読み取り専用で保護しているとゲーム内変更が次回起動でリセットされるため、サウンド画面からファイル側で書き換える。",
+      },
     ],
   },
   {

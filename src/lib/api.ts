@@ -166,7 +166,7 @@ export const colorRestoreOriginal = () =>
 export interface GameVolumeEntry {
   key: string;
   label: string;
-  /** "profile" | "settings" */
+  /** "videoconfig" | "profile" | "settings" */
   file: string;
   /** ファイル内にキーが存在し数値として読めた場合のみ数値、それ以外は null（UIに出さない） */
   value: number | null;
@@ -174,10 +174,13 @@ export interface GameVolumeEntry {
 
 export interface GameVolumeState {
   target: string;
+  videoconfig_path: string;
   profile_path: string;
   settings_path: string;
+  videoconfig_exists: boolean;
   profile_exists: boolean;
   settings_exists: boolean;
+  videoconfig_readonly: boolean;
   profile_readonly: boolean;
   settings_readonly: boolean;
   game_running: boolean;

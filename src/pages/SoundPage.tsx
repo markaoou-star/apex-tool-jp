@@ -6,6 +6,7 @@ import {
 } from "../lib/api";
 
 const FILE_LABEL: Record<string, string> = {
+  videoconfig: "videoconfig.txt",
   profile: "profile.cfg",
   settings: "settings.cfg",
 };
@@ -99,12 +100,12 @@ export default function SoundPage() {
     <div className="page">
       <h2>サウンド（ゲーム内音量）</h2>
       <p className="desc">
-        Apex のゲーム内音量を、設定ファイル（profile.cfg / settings.cfg）から
-        直接書き換えます。コンフィグ保護のためにファイルを読み取り専用にして
-        いると、ゲーム内で変えた音量は次回起動時にリセットされてしまいますが、
-        ファイル側の値を書き換えれば保護したまま音量だけ変えられます。
-        マスター音量は Apex 側にキーが無く Windows のアプリ別音量と連動して
-        いるため、この画面の対象外です。
+        Apex のゲーム内音量を、設定ファイル（videoconfig.txt / profile.cfg /
+        settings.cfg）から直接書き換えます。マスターボリュームは videoconfig.txt
+        の setting.sound_volume に保存されているため、一覧の先頭に表示します。
+        コンフィグ保護のためにファイルを読み取り専用にしていると、ゲーム内で
+        変えた音量は次回起動時にリセットされてしまいますが、ファイル側の値を
+        書き換えれば保護したまま音量だけ変えられます。
       </p>
       <div className="placeholder">
         注意：
@@ -140,7 +141,10 @@ export default function SoundPage() {
 
       {state && (
         <div className="current-box">
-          profile.cfg: {state.profile_path}
+          videoconfig.txt: {state.videoconfig_path}
+          {"\n"}　状態: {state.videoconfig_exists ? "あり" : "なし"} ／ 読み取り専用:{" "}
+          {state.videoconfig_readonly ? "ON" : "OFF"}
+          {"\n"}profile.cfg: {state.profile_path}
           {"\n"}　状態: {state.profile_exists ? "あり" : "なし"} ／ 読み取り専用:{" "}
           {state.profile_readonly ? "ON" : "OFF"}
           {"\n"}settings.cfg: {state.settings_path}
