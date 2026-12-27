@@ -42,24 +42,68 @@ function catalogSelection(text: string): string[] {
 interface Preset {
   name: string;
   desc: string;
-  binds: { kind: string; key: string; commands: string }[];
+  /** 表示グループ（「基本」「キャラコン」など） */
+  group: string;
+  /** キーが固定のバインド（「適用」でそのまま書き込む） */
+  binds?: { kind: string; key: string; commands: string }[];
+  /** キーをユーザーが選ぶバインド（編集エリアへ読み込んでから適用する） */
+  selectable?: { kind: string; commands: string };
 }
 
 const PRESETS: Preset[] = [
   {
     name: "Shiftにスプリント＋歩き",
     desc: "Apex Movement Wiki 掲載の例です。オートスプリント使用時に、Shift で歩きに切り替えてスプリント中の射撃遅延を回避する用途で紹介されています。",
+    group: "基本",
     binds: [{ kind: "standard", key: "LSHIFT", commands: "+speed; +walk" }],
   },
   {
     name: "Fキー：タップと長押しの使い分け",
     desc: "押した時（bind_US_standard）と長押し（bind_held_US_standard）を同じキーに分けて割り当てる例です。タップ側に通常インタラクト、長押し側に長押しインタラクトを置きます。",
+    group: "基本",
     binds: [
       { kind: "standard", key: "F", commands: "+use" },
       { kind: "held", key: "F", commands: "+use_long" },
     ],
   },
+  {
+    name: "スーパーグライド（1キー）",
+    desc: "スプリントでマントルし、最後の0.15秒で押します。ジャンプ→1フレーム後しゃがみの順で入力を送ります（Apex Movement Wiki 準拠。ゲーム設定のスプリント制御は「押す」が前提です）。",
+    group: "キャラコン",
+    selectable: { kind: "standard", commands: "+jump; +duck" },
+  },
+  {
+    name: "ジップライン・スーパージャンプ",
+    desc: "ジップに掴まるタイミングで押します（インタラクト＋離脱ジャンプ）。コヨーテタイム中の2回目のジャンプは、ホイールのジャンプで足してください（Apex Movement Wiki 準拠）。",
+    group: "キャラコン",
+    selectable: { kind: "standard", commands: "+use; +jump" },
+  },
+  {
+    name: "タップストレイフ／バニーホップ（ホイール上）",
+    desc: "ホイール上に前進＋ジャンプを送ります。タップストレイフのラーチ入力とバニーホップに使います。",
+    group: "キャラコン",
+    binds: [
+      { kind: "standard", key: "MWHEELUP", commands: "+forward; +jump" },
+    ],
+  },
+  {
+    name: "バニーホップ（ホイール下）",
+    desc: "ホイール下にジャンプ＋前進を送ります。バニーホップの連続入力に使います。",
+    group: "キャラコン",
+    binds: [
+      { kind: "standard", key: "MWHEELDOWN", commands: "+jump; +forward" },
+    ],
+  },
+  {
+    name: "Wで前進＋スプリント",
+    desc: "W を押している間だけ前進＋スプリントします。常時スプリントOFFでも W で走れるようになります。",
+    group: "キャラコン",
+    binds: [{ kind: "standard", key: "w", commands: "+forward; +speed" }],
+  },
 ];
+
+/** プリセットの表示グループ（定義順） */
+const PRESET_GROUPS: string[] = [...new Set(PRESETS.map((p) => p.group))];
 
 export default function BindsPage() {
   const [state, setState] = useState<BindsState | null>(null);
@@ -254,6 +298,25 @@ export default function BindsPage() {
     }
   };
 
+  /** キーを選ぶプリセット：コマンドを編集エリアへ読み込み、キー選択へ誘導する。
+   *  書き込み自体は通常の「バインドを追加」ボタン（既存の保存経路）で行う。 */
+  const loadSelectablePreset = (preset: Preset) => {
+    if (!preset.selectable) return;
+    setEditingLine(null);
+    setKind(preset.selectable.kind);
+    setKeyName("");
+    setManualText(preset.selectable.commands);
+    setSelected(catalogSelection(preset.selectable.commands));
+    setStatus(
+      `プリセット「${preset.name}」を編集エリアに読み込みました。キーを選んで（チップ／「押して選択」／手入力）から「バインドを追加」を押してください。`,
+    );
+    setError("");
+    requestAnimationFrame(() => {
+      editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      keyInputRef.current?.focus();
+    });
+  };
+
   const remove = async (entry: BindEntry) => {
     if (
       !window.confirm(
@@ -278,14 +341,15 @@ export default function BindsPage() {
   };
 
   const applyPreset = async (preset: Preset) => {
+    const binds = preset.binds ?? [];
     if (
       !window.confirm(
-        `プリセット「${preset.name}」を適用しますか？\n${preset.binds
+        `プリセット「${preset.name}」を適用しますか？\n${binds
           .map(
             (b) =>
               `${b.kind === "held" ? "長押し" : "押した時"} ／ ${b.key} → ${b.commands}`,
           )
-          .join("\n")}`,
+          .join("\n")}\n（同じ種別・キーの既存バインドがある場合は上書きされます）`,
       )
     ) {
       return;
@@ -294,7 +358,7 @@ export default function BindsPage() {
     setStatus("");
     try {
       let last: BindsState | null = null;
-      for (const b of preset.binds) {
+      for (const b of binds) {
         const [next] = await withReadonlyRetry((force) =>
           bindsSetBind({ ...b, makeReadonly, force }),
         );
@@ -379,24 +443,41 @@ export default function BindsPage() {
           </div>
 
           <h3>プリセット</h3>
-          <div className="preset-list">
-            {PRESETS.map((p) => (
-              <div className="preset-item" key={p.name}>
-                <div className="preset-head">
-                  <strong>{p.name}</strong>
-                  <span className="spacer" />
-                  <button onClick={() => void applyPreset(p)}>適用</button>
-                </div>
-                <p className="desc">{p.desc}</p>
-                {p.binds.map((b) => (
-                  <p className="preset-options" key={`${b.kind}-${b.key}`}>
-                    {b.kind === "held" ? "長押し" : "押した時"} ／ {b.key} →{" "}
-                    {b.commands}
-                  </p>
+          {PRESET_GROUPS.map((g) => (
+            <div key={g}>
+              <h4 className="preset-group-title">{g}</h4>
+              <div className="preset-list">
+                {PRESETS.filter((p) => p.group === g).map((p) => (
+                  <div className="preset-item" key={p.name}>
+                    <div className="preset-head">
+                      <strong>{p.name}</strong>
+                      <span className="spacer" />
+                      {p.selectable ? (
+                        <button onClick={() => loadSelectablePreset(p)}>
+                          キーを選んで読み込む
+                        </button>
+                      ) : (
+                        <button onClick={() => void applyPreset(p)}>適用</button>
+                      )}
+                    </div>
+                    <p className="desc">{p.desc}</p>
+                    {(p.binds ?? []).map((b) => (
+                      <p className="preset-options" key={`${b.kind}-${b.key}`}>
+                        {b.kind === "held" ? "長押し" : "押した時"} ／ {b.key} →{" "}
+                        {b.commands}
+                      </p>
+                    ))}
+                    {p.selectable && (
+                      <p className="preset-options">
+                        {p.selectable.kind === "held" ? "長押し" : "押した時"} ／
+                        （キーを選択） → {p.selectable.commands}
+                      </p>
+                    )}
+                  </div>
                 ))}
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
 
           <h3>{editingLine !== null ? "バインドを編集" : "バインドを追加"}</h3>
           <div className="vc-item" ref={editorRef}>

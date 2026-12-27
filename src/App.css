@@ -303,6 +303,12 @@ button.primary:disabled {
   margin-bottom: 10px;
 }
 
+.preset-group-title {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  color: #c9ccd4;
+}
+
 .preset-head {
   display: flex;
   align-items: center;
