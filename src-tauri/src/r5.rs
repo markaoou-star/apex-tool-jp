@@ -735,3 +735,242 @@ pub fn sync_apply(direction: String, force: bool) -> Result<SyncApplyResult, Str
         files: results,
     })
 }
+
+// ---------- 起動オプション統一（Steam ⇔ R5 startup_client_retail.cfg） ----------
+//
+// R5 の起動パラメータは <R5ルート>\platform\cfg\system\startup_client_retail.cfg
+// に1行1パラメータで書く方式（r5sdk README で確認）。
+// 次の4行は R5 の動作に必須なので、同期後も必ず保持する：
+//   -noserverdll / -fnf / -showdevmenu / -playlistfile "playlists_r5_patch.txt"
+// 正は Steam 側の起動オプション文字列とし、R5 側は必須行を保持したまま
+// 共通オプションを行形式で揃える。書き込み前は必ずバックアップする
+// （命名は設定同期と同じ `<ファイル名>.bak-YYYYMMDD-HHMMSS`）。
+
+/// 必須行（照合用フラグ, 不足時に補う標準形）
+const REQUIRED_STARTUP_LINES: &[(&str, &str)] = &[
+    ("-noserverdll", "-noserverdll"),
+    ("-fnf", "-fnf"),
+    ("-showdevmenu", "-showdevmenu"),
+    ("-playlistfile", "-playlistfile \"playlists_r5_patch.txt\""),
+];
+
+#[derive(Serialize)]
+pub struct R5LaunchState {
+    /// 解決した R5 ルート
+    pub root: String,
+    pub file_path: String,
+    pub file_exists: bool,
+    /// 現在ファイルに在る必須行（そのままの表記）
+    pub required_present: Vec<String>,
+    /// 不足している必須行（同期時に補われる標準形）
+    pub required_missing: Vec<String>,
+    /// 現在ファイルの必須行以外（オプション行）
+    pub current_units: Vec<String>,
+    /// Steam 側文字列をパラメータ単位に分解したもの
+    pub steam_units: Vec<String>,
+    /// 両側にあるもの
+    pub in_sync: Vec<String>,
+    /// Steam にあって R5 に無いもの（同期で追加）
+    pub to_add: Vec<String>,
+    /// R5 にあって Steam に無いもの（同期で削除）
+    pub to_remove: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct R5LaunchApplyResult {
+    pub backup_path: String,
+    pub added: usize,
+    pub removed: usize,
+    pub added_required: usize,
+    pub state: R5LaunchState,
+}
+
+fn default_r5_root() -> PathBuf {
+    PathBuf::from("C:\\R5Reloaded")
+}
+
+fn resolve_r5_root(root: Option<String>) -> Result<PathBuf, String> {
+    let p = match root {
+        Some(r) if !r.trim().is_empty() => PathBuf::from(r.trim()),
+        _ => default_r5_root(),
+    };
+    guard_r5_root(&p)?;
+    Ok(p)
+}
+
+fn startup_cfg_path(root: &Path) -> PathBuf {
+    root.join("platform")
+        .join("cfg")
+        .join("system")
+        .join("startup_client_retail.cfg")
+}
+
+/// ダブルクォート内を壊さない起動オプション文字列のトークン分割
+fn tokenize_launch_options(s: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut cur = String::new();
+    let mut in_quotes = false;
+    for ch in s.chars() {
+        if ch == '"' {
+            in_quotes = !in_quotes;
+            cur.push(ch);
+        } else if ch.is_whitespace() && !in_quotes {
+            if !cur.is_empty() {
+                tokens.push(std::mem::take(&mut cur));
+            }
+        } else {
+            cur.push(ch);
+        }
+    }
+    if !cur.is_empty() {
+        tokens.push(cur);
+    }
+    tokens
+}
+
+/// 起動オプション文字列を「1パラメータ＝1単位」に分解する。
+/// `+` / `-` で始まるトークンが新しい単位の開始で、それ以外のトークンは
+/// 直前の単位の値として付ける（例: `+fps_max 180`、`-playlistfile "x.txt"`）。
+fn split_launch_units(s: &str) -> Vec<String> {
+    let mut units: Vec<String> = Vec::new();
+    for tok in tokenize_launch_options(s) {
+        if tok.starts_with('+') || tok.starts_with('-') || units.is_empty() {
+            units.push(tok);
+        } else if let Some(last) = units.last_mut() {
+            last.push(' ');
+            last.push_str(&tok);
+        }
+    }
+    units
+        .into_iter()
+        .map(|u| u.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|u| !u.is_empty())
+        .collect()
+}
+
+fn first_token(line: &str) -> String {
+    tokenize_launch_options(line)
+        .first()
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn is_required_line(line: &str) -> bool {
+    let ft = first_token(line).to_lowercase();
+    REQUIRED_STARTUP_LINES.iter().any(|(flag, _)| *flag == ft)
+}
+
+fn build_launch_state(root: &Path, steam_options: &str) -> Result<R5LaunchState, String> {
+    let file = startup_cfg_path(root);
+    let file_exists = file.exists();
+    let mut required_present: Vec<String> = Vec::new();
+    let mut current_units: Vec<String> = Vec::new();
+    if file_exists {
+        let content =
+            fs::read_to_string(&file).map_err(|e| format!("読み込みに失敗しました: {e}"))?;
+        for raw in content.lines() {
+            let line = raw.trim();
+            if line.is_empty() || line.starts_with("//") || line.starts_with('#') {
+                continue;
+            }
+            if is_required_line(line) {
+                required_present.push(line.to_string());
+            } else {
+                // 1行1パラメータ形式なので行そのものが1単位
+                current_units.push(line.split_whitespace().collect::<Vec<_>>().join(" "));
+            }
+        }
+    }
+    let mut required_missing: Vec<String> = Vec::new();
+    for (flag, canonical) in REQUIRED_STARTUP_LINES {
+        let present = required_present
+            .iter()
+            .any(|l| first_token(l).eq_ignore_ascii_case(flag));
+        if !present {
+            required_missing.push(canonical.to_string());
+        }
+    }
+    let steam_units = split_launch_units(steam_options);
+    let in_sync: Vec<String> = steam_units
+        .iter()
+        .filter(|u| current_units.contains(u))
+        .cloned()
+        .collect();
+    let to_add: Vec<String> = steam_units
+        .iter()
+        .filter(|u| !current_units.contains(u))
+        .cloned()
+        .collect();
+    let to_remove: Vec<String> = current_units
+        .iter()
+        .filter(|u| !steam_units.contains(u))
+        .cloned()
+        .collect();
+    Ok(R5LaunchState {
+        root: root.to_string_lossy().to_string(),
+        file_path: file.to_string_lossy().to_string(),
+        file_exists,
+        required_present,
+        required_missing,
+        current_units,
+        steam_units,
+        in_sync,
+        to_add,
+        to_remove,
+    })
+}
+
+/// R5 起動オプションの現状と、Steam 側文字列との差分を返す
+#[tauri::command]
+pub fn r5_launch_get_state(
+    root: Option<String>,
+    steam_options: String,
+) -> Result<R5LaunchState, String> {
+    let root = resolve_r5_root(root)?;
+    build_launch_state(&root, &steam_options)
+}
+
+/// Steam 側の起動オプションを正として R5 の startup cfg へ同期する。
+/// 必須行は保持し（不足分は標準形で補う）、書き込み前に必ずバックアップする。
+#[tauri::command]
+pub fn r5_launch_apply(
+    root: Option<String>,
+    steam_options: String,
+) -> Result<R5LaunchApplyResult, String> {
+    let root = resolve_r5_root(root)?;
+    let before = build_launch_state(&root, &steam_options)?;
+    let file = startup_cfg_path(&root);
+
+    // 必須行ブロック：在る行は表記そのまま、無い行は標準形で補う
+    let mut lines: Vec<String> = Vec::new();
+    for (flag, canonical) in REQUIRED_STARTUP_LINES {
+        match before
+            .required_present
+            .iter()
+            .find(|l| first_token(l).eq_ignore_ascii_case(flag))
+        {
+            Some(existing) => lines.push(existing.clone()),
+            None => lines.push(canonical.to_string()),
+        }
+    }
+    lines.extend(before.steam_units.iter().cloned());
+    let mut content = lines.join("\n");
+    content.push('\n');
+
+    let mut backup_path = String::new();
+    if file.exists() {
+        backup_path = backup_sync_file(&file)?.to_string_lossy().to_string();
+    } else if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::write(&file, content).map_err(|e| format!("書き込みに失敗しました: {e}"))?;
+
+    let state = build_launch_state(&root, &steam_options)?;
+    Ok(R5LaunchApplyResult {
+        backup_path,
+        added: before.to_add.len(),
+        removed: before.to_remove.len(),
+        added_required: before.required_missing.len(),
+        state,
+    })
+}

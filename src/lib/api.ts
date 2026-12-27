@@ -295,3 +295,36 @@ export interface SyncApplyResult {
 export const syncGetState = () => invoke<SyncState>("sync_get_state");
 export const syncApply = (direction: string, force: boolean) =>
   invoke<SyncApplyResult>("sync_apply", { direction, force });
+
+// ---------- 起動オプション統一（Steam ⇔ R5 startup cfg） ----------
+export interface R5LaunchState {
+  root: string;
+  file_path: string;
+  file_exists: boolean;
+  required_present: string[];
+  required_missing: string[];
+  current_units: string[];
+  steam_units: string[];
+  in_sync: string[];
+  to_add: string[];
+  to_remove: string[];
+}
+
+export interface R5LaunchApplyResult {
+  backup_path: string;
+  added: number;
+  removed: number;
+  added_required: number;
+  state: R5LaunchState;
+}
+
+export const r5LaunchGetState = (root: string, steamOptions: string) =>
+  invoke<R5LaunchState>("r5_launch_get_state", {
+    root: root.trim() === "" ? null : root,
+    steamOptions,
+  });
+export const r5LaunchApply = (root: string, steamOptions: string) =>
+  invoke<R5LaunchApplyResult>("r5_launch_apply", {
+    root: root.trim() === "" ? null : root,
+    steamOptions,
+  });

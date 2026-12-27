@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  r5LaunchApply,
+  r5LaunchGetState,
   steamApplyPreset,
   steamDeletePreset,
   steamGetLaunchOptions,
@@ -11,8 +13,10 @@ import {
   steamSavePreset,
   steamSetLaunchOptions,
   steamShutdown,
+  syncGetState,
   type BackupInfo,
   type Preset,
+  type R5LaunchState,
 } from "../lib/api";
 import {
   LAUNCH_CATALOG,
@@ -21,7 +25,7 @@ import {
   parseLaunchOptions,
   type BuilderState,
 } from "../lib/launchCatalog";
-import { navigateToSources } from "../lib/nav";
+import { navigateToSources, navigateToTab } from "../lib/nav";
 
 const GROUPS = ["起動・基本", "数値指定", "視認性・負荷軽減"];
 
@@ -36,6 +40,86 @@ export default function LaunchOptionsPage() {
   const [error, setError] = useState("");
   const [steamRunning, setSteamRunning] = useState(false);
   const [needRestart, setNeedRestart] = useState(false);
+
+  // ---------- R5 起動オプション統一 ----------
+  const [r5Root, setR5Root] = useState(
+    () => localStorage.getItem("apex-r5-root") ?? "C:\\R5Reloaded",
+  );
+  const [r5State, setR5State] = useState<R5LaunchState | null>(null);
+  const [r5Status, setR5Status] = useState("");
+  const [r5Error, setR5Error] = useState("");
+  const [bindDiff, setBindDiff] = useState<{
+    changed: number;
+    onlyApex: number;
+    onlyR5: number;
+  } | null>(null);
+
+  const loadR5 = useCallback(
+    async (root: string, steamOptions: string) => {
+      setR5Error("");
+      try {
+        setR5State(await r5LaunchGetState(root, steamOptions));
+      } catch (e) {
+        setR5State(null);
+        setR5Error(String(e));
+      }
+      // バインド差分（設定同期の状態からバインド行だけを数える）
+      try {
+        const sync = await syncGetState();
+        const settings = sync.files.find((f) => f.id === "settings");
+        if (settings) {
+          const isBind = (key: string) =>
+            key.startsWith("bind_US_standard") ||
+            key.startsWith("bind_held_US_standard");
+          setBindDiff({
+            changed: settings.changed.filter((d) => isBind(d.key)).length,
+            onlyApex: settings.only_apex.filter((k) => isBind(k.key)).length,
+            onlyR5: settings.only_r5.filter((k) => isBind(k.key)).length,
+          });
+        }
+      } catch {
+        setBindDiff(null);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (current !== null) void loadR5(r5Root, current);
+    // r5Root の変更時は「読み込む」ボタンで再取得する（入力途中の連続取得を避ける）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, loadR5]);
+
+  /** R5（S3世代）で効果が未検証の単位かどうか（カタログ外 or 本家でも未確認） */
+  const r5Unverified = (unit: string): boolean => {
+    const code = unit.split(/\s+/)[0];
+    const item = LAUNCH_CATALOG.find((i) => i.code === code);
+    return !item || !item.verified;
+  };
+
+  const applyR5 = async () => {
+    if (current === null) return;
+    setR5Error("");
+    setR5Status("");
+    if (
+      !window.confirm(
+        "Steam に適用済みの起動オプションを正として、R5 の startup_client_retail.cfg へ同期します。\n必須行（-noserverdll / -fnf / -showdevmenu / -playlistfile）は保持され、書き込み前にバックアップを作成します。\n同期しますか？",
+      )
+    ) {
+      return;
+    }
+    try {
+      const r = await r5LaunchApply(r5Root, current);
+      setR5State(r.state);
+      setR5Status(
+        `R5 へ同期しました（追加 ${r.added} 件／削除 ${r.removed} 件` +
+          (r.added_required > 0 ? `／必須行を ${r.added_required} 件補完` : "") +
+          (r.backup_path ? `）。バックアップ: ${r.backup_path}` : "）"),
+      );
+    } catch (e) {
+      setR5Error(String(e));
+    }
+  };
 
   const refresh = useCallback(async () => {
     setError("");
@@ -342,6 +426,118 @@ export default function LaunchOptionsPage() {
           </li>
         ))}
       </ul>
+
+      <h3>R5 起動オプション統一（本家 ⇔ R5Reloaded）</h3>
+      <p className="desc">
+        Steam に<strong>適用済み</strong>の起動オプションを正として、R5Reloaded の
+        起動パラメータファイル（platform\cfg\system\startup_client_retail.cfg、
+        1行1パラメータ形式）へ同期します。R5 の必須行
+        （-noserverdll / -fnf / -showdevmenu / -playlistfile）は同期後も必ず保持されます。
+        編集中の内容を R5 へ反映したい場合は、先に上の「適用」で Steam へ適用してください。
+      </p>
+      <div className="row">
+        <label className="desc">
+          R5 フォルダ:{" "}
+          <input
+            type="text"
+            className="vc-input"
+            style={{ width: "320px" }}
+            value={r5Root}
+            onChange={(e) => {
+              setR5Root(e.target.value);
+              localStorage.setItem("apex-r5-root", e.target.value);
+            }}
+          />
+        </label>
+        <button onClick={() => current !== null && void loadR5(r5Root, current)}>
+          読み込む
+        </button>
+      </div>
+      {r5Error && <p className="error">{r5Error}</p>}
+      {r5State && (
+        <>
+          <div className="current-box">
+            対象ファイル: {r5State.file_path}（{r5State.file_exists ? "あり" : "なし"}）
+            {"\n"}必須行: {r5State.required_present.length} 行あり
+            {r5State.required_missing.length > 0 &&
+              `／ ${r5State.required_missing.length} 行不足（同期時に補われます）`}
+            {"\n"}Steam 側（正）: {r5State.steam_units.length} 件 ／ R5 側の現行:{" "}
+            {r5State.current_units.length} 件 ／ 同期済み: {r5State.in_sync.length}{" "}
+            件 ／ 追加予定: {r5State.to_add.length} 件 ／ 削除予定:{" "}
+            {r5State.to_remove.length} 件
+          </div>
+          <p className="desc">
+            「R5で未検証」は、S3 世代の R5 ビルドで効果が確認できていない項目です
+            （本家でも効果未確認のものと、カタログ外のコード）。R5
+            が知らないコマンドは無視される想定ですが、動作は保証されません。
+          </p>
+          {r5State.to_add.length > 0 && (
+            <>
+              <h4 className="builder-group">R5 へ追加される項目</h4>
+              <ul className="preset-list">
+                {r5State.to_add.map((u) => (
+                  <li key={`add-${u}`} className="row">
+                    <code>{u}</code>
+                    {r5Unverified(u) && <span className="badge">R5で未検証</span>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {r5State.to_remove.length > 0 && (
+            <>
+              <h4 className="builder-group">R5 から削除される項目（Steam 側に無いもの）</h4>
+              <ul className="preset-list">
+                {r5State.to_remove.map((u) => (
+                  <li key={`del-${u}`} className="row">
+                    <code>{u}</code>
+                    {r5Unverified(u) && <span className="badge">R5で未検証</span>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {r5State.in_sync.length > 0 && (
+            <>
+              <h4 className="builder-group">同期済みの項目</h4>
+              <ul className="preset-list">
+                {r5State.in_sync.map((u) => (
+                  <li key={`sync-${u}`} className="row">
+                    <code>{u}</code>
+                    {r5Unverified(u) && <span className="badge">R5で未検証</span>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <div className="row">
+            <button
+              className="primary"
+              disabled={
+                r5State.to_add.length === 0 &&
+                r5State.to_remove.length === 0 &&
+                r5State.required_missing.length === 0
+              }
+              onClick={() => void applyR5()}
+            >
+              R5へ同期（バックアップ付き）
+            </button>
+          </div>
+        </>
+      )}
+      {r5Status && <p className="status">{r5Status}</p>}
+
+      <h3>バインドの本家 ⇔ R5 差分</h3>
+      <p className="desc">
+        {bindDiff
+          ? `settings.cfg のバインドは、値が違うもの ${bindDiff.changed} 件／本家のみ ${bindDiff.onlyApex} 件／R5のみ ${bindDiff.onlyR5} 件です。`
+          : "読み込み中、または設定フォルダが見つかりません。"}
+        バインドの同期そのものは「R5」タブの設定同期に含まれています
+        （settings.cfg が同期対象です）。
+      </p>
+      <div className="row">
+        <button onClick={() => navigateToTab("r5")}>R5タブで設定同期を開く</button>
+      </div>
 
       {needRestart && !steamRunning && (
         <div className="row">

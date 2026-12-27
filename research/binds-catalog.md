@@ -1,8 +1,89 @@
-# バインド コマンド カタログ裏取り（v0.8.0）
+# バインド コマンド カタログ裏取り（v0.8.0 → v0.10.0 で全件化）
 
 対象：`settings.cfg` の `bind_US_standard` / `bind_held_US_standard` 行で使うコマンド名。
 アプリの「バインド」タブのカタログは、ここで実在を確認できたものだけを載せる。
 確認できないものはカタログに入れず、自由入力で対応する。
+
+---
+
+# v0.10.0 での全件化（2026-12-27）
+
+カタログを「デフォルト動作の全件＋pad」へ拡張した。正本は次の3点の突き合わせ。
+
+## 出典（v0.10.0）
+
+- **(a) `C:\R5Reloaded\cfg\config_default_pc.cfg`**（本人の実機から取得した
+  デフォルトバインド一覧。カテゴリ MOVEMENT／COMBAT／COMMS／MENUS／UTILITY と
+  英語説明コメントつき）
+- **(b) 本人の現行 `settings.cfg`**（本人の実機、2026-12-27 取得。
+  `bind_US_standard "l" "+dodge" 0` の行を含む）
+- **(c) v0.8.0 で裏取り済みの17コマンド**（下記「カタログ採用」節）
+
+## (a) config_default_pc.cfg から採用したもの
+
+| コマンド | デフォルト | (a) の注記 |
+|---|---|---|
+| `+toggle_duck` | C | Toggle duck (additional) |
+| `+use_alt` | X | Alt-interact |
+| `+toggle_zoom` | MOUSE2 | Toggle ADS（本人の設定では `+zoom` を使用。両方収録） |
+| `+weaponcycle` | MWHEELUP/DOWN | Cycle weapon（小文字表記。現行版ダンプの `+weaponCycle` と両方実在し、カタログは `+weaponCycle` を正として注記） |
+| `weaponSelectPrimary0/1/2` | 1/2/3 | Select primary slot 0/1/2 |
+| `weaponSelectOrdnance` | G | Select/cycle ordnance |
+| `+strafe` | G 長押し（bind_held） | Ordnance wheel (hold) |
+| `+scriptCommand4` | 4 タップ | Smart heal |
+| `+scriptCommand2` | 4 長押し（bind_held） | Medpack wheel (hold) |
+| `use_consumable HEALTH_SMALL` | 5 | Quick-use medpack (syringe) |
+| `use_consumable HEALTH_LARGE` | 6 | Quick-use medpack (med kit) |
+| `use_consumable SHIELD_SMALL` | 7 | Quick-use medpack (shield cell) |
+| `use_consumable SHIELD_LARGE` | 8 | Quick-use medpack (shield battery) |
+| `use_consumable PHOENIX_KIT` | 9 | Quick-use medpack (phoenix kit) |
+| `+scriptCommand3` | B | Cycle fire-mode |
+| `+scriptCommand5` | H | Only used for Gibraltar's gun shield |
+| `+ping` | MOUSE3 | Ping (tap or hold) |
+| `ping_specific_type ENEMY` | F | Ping enemy |
+| `+pushtotalk` | T | Push-to-talk |
+| `say_team` | ENTER | Team text chat |
+| `chat_wheel` | F1 | Quick-chat |
+| `toggle_inventory` | TAB | Toggle inventory |
+| `toggle_map` | M | Toggle map |
+| `weapon_inspect` | N | Inspect weapon |
+| `ingamemenu_activate` | ESCAPE | Toggle system menu |
+| `jpeg` | F12 | Take screenshot |
+
+(a) でコメントアウトされていた開発用（`toggleconsole`、`screenshotDevNet*`）は
+出荷対象外のため収録しない。
+
+## (b) 本人の settings.cfg から採用したもの
+
+- **`+dodge`（移動アビリティ）**：ゲーム内で L キーへ割り当てたところ
+  `bind_US_standard "l" "+dodge" 0` と書き出されたことを実機で確認（統括確認済み）。
+  対象はアッシュのダッシュ、スパローの二段ジャンプ、ヴァルキリーのジェットパック、
+  ライフラインの滑空、ジャンプパッドの二段ジャンプ、マントルブースト。
+- **`+sprint`**：W キーの `+forward; +sprint` 複合に実在。(a) のスプリントは
+  `+speed` 表記で、両方収録した。
+- **観戦系**：`in_spec_teamplayer1/2`、`in_spec_prev/next`、`in_spec_prev_team/next_team`、
+  `in_spec_mode`、`in_spec_kill_leader`、`in_spec_closest_enemy/closest_player`、
+  `in_spec_last_attacker`、`in_spec_chasecam_zoom_in/out`、`in_spec_toggle_ui`、
+  `in_spec_toggle_obituary`、`toggle_observer_player_tags`、
+  `toggle_observer_highlight`、`toggle_observer_ring_survey`、
+  `miles_insert_bug_marker`（開発用マーカー、本人の設定では F8）。
+- **`screenshot`**：本人の設定では F11。
+- **pad**：`+ability 0`〜`+ability 14` と `+ability_held 0`〜`+ability_held 14` の全枠。
+  デフォルトのボタン対応は (b) の割り当てから確定：
+  A=0、B=1、X=2、Y=3、LT（L_TRIGGER）=4、RT（R_TRIGGER）=5、LB（L_SHOULDER）=6、
+  RB（R_SHOULDER）=7、STICK1=8、STICK2=9、UP=10、DOWN=11、LEFT=12、RIGHT=13、BACK=14。
+  キー側カタログには pad ボタン名（A_BUTTON 等16種）も収録した。これにより
+  「キーボードのキーに pad ボタンの動作（+ability N）を割り当てる」編集ができる。
+
+## v0.10.0 でも不採用（自由入力のみ）
+
+- **`+scriptCommand1` / `+scriptCommand6` / `+scriptCommand7`**：(b) や yak の
+  ダンプに実在する（本人の設定では LALT=+scriptCommand6、F2=+scriptCommand7）が、
+  用途を注記した資料が見つからず裏取りできていないため収録しない。
+
+---
+
+# v0.8.0 時点の裏取り（下記は当時の記録）
 
 ## 出典
 

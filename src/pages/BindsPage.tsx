@@ -8,7 +8,7 @@ import {
   type BindEntry,
   type BindsState,
 } from "../lib/api";
-import { BIND_COMMANDS } from "../data/binds_catalog";
+import { BIND_COMMANDS, BIND_GROUPS, BIND_KEYS_PAD } from "../data/binds_catalog";
 
 const CATALOG_BY_LOWER = new Map(
   BIND_COMMANDS.map((c) => [c.command.toLowerCase(), c.command]),
@@ -338,18 +338,38 @@ export default function BindsPage() {
               )}
             </div>
             <p className="desc">
+              pad ボタンをキーとして使う場合はこちらから選べます（キー欄へそのまま入ります）：
+            </p>
+            <div className="row">
+              {BIND_KEYS_PAD.map((k) => (
+                <button
+                  key={k.key}
+                  onClick={() => setKeyName(k.key)}
+                  title={k.key}
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+            <p className="desc">
               動作をカタログから選ぶと、下の文字列に「; 」区切りで結合されます（手打ちでも編集できます）。
+              pad の動作をキーボードで出すには、「pad アビリティ」の +ability N をキーに割り当ててください。
             </p>
             <div>
-              {BIND_COMMANDS.map((c) => (
-                <label className="builder-check" key={c.command}>
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(c.command)}
-                    onChange={(e) => toggleCatalog(c.command, e.target.checked)}
-                  />{" "}
-                  {c.label}（{c.command}）
-                </label>
+              {BIND_GROUPS.map((group) => (
+                <div key={group}>
+                  <h4 className="builder-group">{group}</h4>
+                  {BIND_COMMANDS.filter((c) => c.group === group).map((c) => (
+                    <label className="builder-check" key={c.command}>
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(c.command)}
+                        onChange={(e) => toggleCatalog(c.command, e.target.checked)}
+                      />{" "}
+                      {c.label}（{c.command}）
+                    </label>
+                  ))}
+                </div>
               ))}
             </div>
             <div className="row">

@@ -14,3 +14,8 @@ export function consumePendingAnchor(): string | null {
   pendingAnchor = null;
   return a;
 }
+
+/** 任意のタブへ遷移する（App が "apex-goto-tab" イベントで受け取る） */
+export function navigateToTab(tab: string) {
+  window.dispatchEvent(new CustomEvent("apex-goto-tab", { detail: tab }));
+}

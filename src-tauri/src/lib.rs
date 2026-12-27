@@ -56,6 +56,9 @@ pub fn run() {
             // 設定同期（本家 Apex ⇔ R5Reloaded）
             r5::sync_get_state,
             r5::sync_apply,
+            // 起動オプション統一（Steam ⇔ R5 startup cfg）
+            r5::r5_launch_get_state,
+            r5::r5_launch_apply,
             // TODO: ALGS データ取得コマンド（als.rs として分離予定）
         ])
         .build(tauri::generate_context!())

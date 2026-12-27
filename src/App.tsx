@@ -34,6 +34,16 @@ export default function App() {
     return () => window.removeEventListener("apex-goto-sources", handler);
   }, []);
 
+  // 各ページからのタブ遷移イベント（例：起動オプション → R5）
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (TABS.some((t) => t.id === detail)) setTab(detail as TabId);
+    };
+    window.addEventListener("apex-goto-tab", handler);
+    return () => window.removeEventListener("apex-goto-tab", handler);
+  }, []);
+
   return (
     <div className="app">
       <aside className="sidebar">
@@ -51,7 +61,7 @@ export default function App() {
         </nav>
         <UpdaterPanel />
         <p className="sidebar-note">
-          v0.9.0: 起動オプション＋色調＋videoconfig編集＋バインド編集＋サウンド（ゲーム内音量のファイル編集）＋R5設定同期が実働。自動アップデートに対応しています。推奨値の根拠は「根拠・出典」タブにまとめています。他の機能は順次追加予定です。
+          v0.10.0: 起動オプション＋色調＋videoconfig編集＋バインド編集（カタログ全件化・pad対応）＋サウンド（ゲーム内音量のファイル編集）＋R5設定同期＋起動オプションの本家⇔R5統一が実働。自動アップデートに対応しています。推奨値の根拠は「根拠・出典」タブにまとめています。他の機能は順次追加予定です。
           書き込みはすべてバックアップ付き。本家 Apex フォルダへの書き込みは行いません。
         </p>
       </aside>

@@ -34,6 +34,17 @@ export default function R5Page() {
 
   const totalChanged =
     state?.files.reduce((n, f) => n + f.changed.length, 0) ?? 0;
+  // バインドだけの差分件数（settings.cfg の差分のうち bind 行のみを数える）
+  const settingsFile = state?.files.find((f) => f.id === "settings");
+  const isBindKey = (key: string) =>
+    key.startsWith("bind_US_standard") ||
+    key.startsWith("bind_held_US_standard");
+  const bindChanged =
+    settingsFile?.changed.filter((d) => isBindKey(d.key)).length ?? 0;
+  const bindOnlyApex =
+    settingsFile?.only_apex.filter((k) => isBindKey(k.key)).length ?? 0;
+  const bindOnlyR5 =
+    settingsFile?.only_r5.filter((k) => isBindKey(k.key)).length ?? 0;
   const srcLabel = direction === "to_r5" ? "本家" : "R5";
   const dstLabel = direction === "to_r5" ? "R5" : "本家";
 
@@ -140,6 +151,15 @@ export default function R5Page() {
               ))}
             </tbody>
           </table>
+
+          <h3>バインド（settings.cfg）の差分</h3>
+          <div className="current-box">
+            値が違うバインド: {bindChanged} 件 ／ 本家のみのバインド:{" "}
+            {bindOnlyApex} 件 ／ R5のみのバインド: {bindOnlyR5} 件
+            {"\n"}バインドは settings.cfg の一部として、下の同期で一緒に揃います
+            （片側のみのバインドはキー単位マージの対象外です）。
+            値が違うバインドは下の「差分一覧」の settings.cfg に表示されます。
+          </div>
 
           <h3>同期の方向</h3>
           <div className="row">
