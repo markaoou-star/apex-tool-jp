@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   bindsBackup,
   bindsGetState,
@@ -77,6 +77,10 @@ export default function BindsPage() {
   // 「押して選択」モード（最初に押した物理キー／マウスボタンを取り込む）
   const [capturing, setCapturing] = useState(false);
   const [captureNote, setCaptureNote] = useState("");
+
+  // 編集エリアへのスクロール／フォーカス用
+  const editorRef = useRef<HTMLDivElement>(null);
+  const keyInputRef = useRef<HTMLInputElement>(null);
 
   // キー側チップのグループ開閉（セッション内のみ保持）
   const [keyGroupOpen, setKeyGroupOpen] = useState({ mnk: true, pad: true });
@@ -181,6 +185,13 @@ export default function BindsPage() {
     setSelected(catalogSelection(entry.commands));
     setStatus("");
     setError("");
+    // 一覧の下の方からでも、編集エリアまでスクロールして戻り、
+    // キー入力欄へフォーカスを移してそのまま編集を続けられるようにする
+    requestAnimationFrame(() => {
+      editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      keyInputRef.current?.focus();
+      keyInputRef.current?.select();
+    });
   };
 
   const resetEditor = () => {
@@ -388,7 +399,7 @@ export default function BindsPage() {
           </div>
 
           <h3>{editingLine !== null ? "バインドを編集" : "バインドを追加"}</h3>
-          <div className="vc-item">
+          <div className="vc-item" ref={editorRef}>
             <div className="row">
               <label className="desc">
                 種別:{" "}
@@ -405,6 +416,7 @@ export default function BindsPage() {
                 <input
                   type="text"
                   className="vc-input"
+                  ref={keyInputRef}
                   value={keyName}
                   placeholder="例: LSHIFT / MOUSE5 / F"
                   onChange={(e) => setKeyName(e.target.value)}
