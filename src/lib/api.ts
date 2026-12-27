@@ -116,6 +116,11 @@ export const steamSetLaunchOptions = (value: string, steamRoot?: string) =>
     steamRoot: steamRoot ?? null,
     value,
   });
+export const steamIsRunning = () => invoke<boolean>("steam_is_running");
+export const steamShutdown = (steamRoot?: string) =>
+  invoke<void>("steam_shutdown", { steamRoot: steamRoot ?? null });
+export const steamLaunch = (steamRoot?: string) =>
+  invoke<void>("steam_launch", { steamRoot: steamRoot ?? null });
 export const steamListBackups = (steamRoot?: string) =>
   invoke<BackupInfo[]>("steam_list_backups", { steamRoot: steamRoot ?? null });
 export const steamRestoreBackup = (backupPath: string, steamRoot?: string) =>

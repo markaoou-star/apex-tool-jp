@@ -3,11 +3,14 @@ import {
   steamApplyPreset,
   steamDeletePreset,
   steamGetLaunchOptions,
+  steamIsRunning,
+  steamLaunch,
   steamListBackups,
   steamListPresets,
   steamRestoreBackup,
   steamSavePreset,
   steamSetLaunchOptions,
+  steamShutdown,
   type BackupInfo,
   type Preset,
 } from "../lib/api";
@@ -31,6 +34,8 @@ export default function LaunchOptionsPage() {
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [steamRunning, setSteamRunning] = useState(false);
+  const [needRestart, setNeedRestart] = useState(false);
 
   const refresh = useCallback(async () => {
     setError("");
@@ -41,6 +46,7 @@ export default function LaunchOptionsPage() {
       setDraft(info.options ?? "");
       setPresets(await steamListPresets());
       setBackups(await steamListBackups());
+      setSteamRunning(await steamIsRunning());
     } catch (e) {
       setError(String(e));
     }
@@ -55,6 +61,38 @@ export default function LaunchOptionsPage() {
     setStatus("");
     try {
       setStatus(await fn());
+      await refresh();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  // localconfig.vdf へ書き込む操作用。Steam 起動中は Steam がファイルを
+  // メモリに保持していて外部編集が反映されない（終了時に上書きされる）ため、
+  // 確認のうえ Steam を終了してから書き込む。終了できない場合は書き込まない。
+  const guardedRun = async (fn: () => Promise<string>) => {
+    setError("");
+    setStatus("");
+    try {
+      if (steamRunning) {
+        const ok = window.confirm(
+          "Steamが起動中です。\n起動中に書き込むと、Steam終了時に上書きされてゲームへ反映されません。\nSteamを終了してから適用しますか？",
+        );
+        if (!ok) {
+          setError(
+            "適用をキャンセルしました。Steamを終了してから適用してください。",
+          );
+          return;
+        }
+        setStatus("Steamの終了を待っています…");
+        await steamShutdown();
+        setSteamRunning(false);
+        const msg = await fn();
+        setNeedRestart(true);
+        setStatus(`${msg}（Steamを終了してから適用しました）`);
+      } else {
+        setStatus(await fn());
+      }
       await refresh();
     } catch (e) {
       setError(String(e));
@@ -101,6 +139,13 @@ export default function LaunchOptionsPage() {
         <br />
         対象ファイル: <code>{configPath || "（未検出）"}</code>
       </p>
+      {steamRunning && (
+        <div className="placeholder">
+          注意：Steamが起動中です。Steam はこの設定ファイルをメモリに保持するため、
+          起動中に適用しても Steam 終了時に上書きされ、ゲームに反映されません。
+          適用ボタンを押すと、確認のうえ「Steamを終了して適用」できます。
+        </div>
+      )}
 
       <h3>現在の起動オプション</h3>
       <pre className="current-box">{current ?? "（未設定）"}</pre>
@@ -201,13 +246,13 @@ export default function LaunchOptionsPage() {
         <button
           className="primary"
           onClick={() =>
-            run(async () => {
+            guardedRun(async () => {
               const bak = await steamSetLaunchOptions(draft);
               return `適用しました（バックアップ: ${bak}）`;
             })
           }
         >
-          この内容で適用
+          {steamRunning ? "Steamを終了して適用" : "この内容で適用"}
         </button>
         <input
           type="text"
@@ -240,7 +285,7 @@ export default function LaunchOptionsPage() {
               <button
                 className="primary"
                 onClick={() =>
-                  run(async () => {
+                  guardedRun(async () => {
                     const bak = await steamApplyPreset(p.id);
                     return `プリセット「${p.name}」を適用しました（バックアップ: ${bak}）`;
                   })
@@ -286,7 +331,7 @@ export default function LaunchOptionsPage() {
             </span>
             <button
               onClick={() =>
-                run(async () => {
+                guardedRun(async () => {
                   const safety = await steamRestoreBackup(b.path);
                   return `復元しました（復元前の状態もバックアップ済み: ${safety}）`;
                 })
@@ -297,6 +342,27 @@ export default function LaunchOptionsPage() {
           </li>
         ))}
       </ul>
+
+      {needRestart && !steamRunning && (
+        <div className="row">
+          <span className="desc">適用のために Steam を終了しました。</span>
+          <button
+            onClick={async () => {
+              setError("");
+              try {
+                await steamLaunch();
+                setNeedRestart(false);
+                setSteamRunning(true);
+                setStatus("Steamを起動しました");
+              } catch (e) {
+                setError(String(e));
+              }
+            }}
+          >
+            Steamを再起動
+          </button>
+        </div>
+      )}
 
       {status && <p className="status">{status}</p>}
       {error && <p className="error">{error}</p>}

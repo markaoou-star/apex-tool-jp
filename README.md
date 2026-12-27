@@ -29,7 +29,8 @@ Apex Legends 向けの日本語デスクトップツール（Tauri 2 + React + T
 - プリセットは `%APPDATA%\ApexToolJP\launch_presets.json` に保存され、初回起動時に次の2件が入ります。
   - 「現行設定」: `+cl_ragdoll_collide 0 -nojoy r_shadowrendertotexture 0 -preload +cl_fovScale 1.70 +fps_max 180`
   - 「現行＋視認性系」: 現行設定に視認性系10項目（`-novid`、`+viewmodelShake 0`、`+hud_setting_adsDof 0`、`+dof_enable 0`、`+mat_screen_blur_enabled 0`、`+mat_motion_blur_percent_of_screen_max 0`、`+mat_vignette_enable 0`、`+noise_filter_scale 0`、`+cl_muzzleflash_dlight_st 0`、`+cl_new_impact_effects 0`）を足した結合版
-- 注意: Steam が起動中だと、Steam 終了時に localconfig.vdf が上書きされて変更が戻る場合があります。適用は Steam を終了した状態で行うのが確実です。
+- **Steam 起動中は適用できません（v0.8.0 で導線を追加）**: Steam は localconfig.vdf をメモリに保持するため、Steam 起動中に外部から書き込んでも無視され、Steam 終了時にメモリ側の内容で上書きされてゲームに反映されません。v0.8.0 からは、Steam 起動中は画面に警告が出て、適用ボタンを押すと確認のうえ「Steamを終了して適用」できます（`steam.exe -shutdown` で正常終了を依頼し、終了を確認してから書き込みます。終了できない場合は書き込まず理由を表示します）。適用後は画面のボタンから Steam を再起動できます。
+- バックアップ名は `localconfig.vdf.bak-YYYYMMDD-HHMMSS` です。旧版で作られた `localconfig.txt.bak-*` も復元一覧の対象に含まれます。
 - **ビルダー（v0.4.0）**: 主要な起動オプションをカタログ化し（`src/data/launch_options.json`）、チェックボックスと数値入力で選ぶだけで文字列を組み立てられます。各コードには「何がどうなるか」の説明と、数値項目には「値を変えるとどれだけ変化するか」を常時表示します。手打ち編集とビルダーは双方向に同期し、カタログに無いコードは消さずに末尾へ保持されます。数値効果の根拠と未確認事項は `research/launch-options-catalog.md` にまとめています。
 
 ### 色調（デジタルバイブランス / Gamma）
